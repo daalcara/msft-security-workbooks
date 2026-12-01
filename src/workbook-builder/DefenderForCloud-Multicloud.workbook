@@ -1,0 +1,744 @@
+{
+  "version": "Notebook/1.0",
+  "items": [
+    {
+      "type": 1,
+      "name": "header",
+      "content": {
+        "json": "# Defender for Cloud | Azure + AWS\n### Multi-subscription, per-workload assessment\nPortable, read-only workbook built on Azure Resource Graph. No Sentinel, no workspace, no hard-coded IDs. **Inventory, purchased plan, assessment and effective protection are different things.**"
+      }
+    },
+    {
+      "type": 9,
+      "name": "parameters",
+      "content": {
+        "version": "KqlParameterItem/1.0",
+        "style": "above",
+        "parameters": [
+          {
+            "id": "subscriptions",
+            "version": "KqlParameterItem/1.0",
+            "name": "Subscriptions",
+            "label": "Subscriptions",
+            "type": 6,
+            "isRequired": true,
+            "multiSelect": true,
+            "quote": "'",
+            "delimiter": ",",
+            "value": [
+              "value::all"
+            ],
+            "typeSettings": {
+              "additionalResourceOptions": [
+                "value::all"
+              ],
+              "includeAll": true,
+              "showDefault": false
+            }
+          },
+          {
+            "id": "cloud",
+            "version": "KqlParameterItem/1.0",
+            "name": "Cloud",
+            "label": "Cloud (inventory, assessments and alerts)",
+            "type": 2,
+            "isRequired": true,
+            "value": "All",
+            "typeSettings": {
+              "additionalResourceOptions": [],
+              "showDefault": false
+            },
+            "jsonData": "[{\"value\":\"All\",\"label\":\"All\"},{\"value\":\"Azure\",\"label\":\"Azure\"},{\"value\":\"AWS\",\"label\":\"AWS\"}]"
+          },
+          {
+            "id": "workload",
+            "version": "KqlParameterItem/1.0",
+            "name": "Workload",
+            "label": "Workload (does not filter Secure Score or compliance)",
+            "type": 2,
+            "isRequired": true,
+            "value": "All",
+            "typeSettings": {
+              "additionalResourceOptions": [],
+              "showDefault": false
+            },
+            "jsonData": "[{\"value\":\"All\",\"label\":\"All\"},{\"value\":\"Servers\",\"label\":\"Servers\"},{\"value\":\"Containers\",\"label\":\"Containers\"},{\"value\":\"Storage\",\"label\":\"Storage\"},{\"value\":\"Databases\",\"label\":\"Databases\"},{\"value\":\"App Service\",\"label\":\"App Service\"},{\"value\":\"Key Vault & secrets\",\"label\":\"Key Vault & secrets\"},{\"value\":\"Resource Manager\",\"label\":\"Resource Manager\"},{\"value\":\"APIs\",\"label\":\"APIs\"},{\"value\":\"AI\",\"label\":\"AI\"},{\"value\":\"DevOps\",\"label\":\"DevOps\"},{\"value\":\"Identities\",\"label\":\"Identities\"},{\"value\":\"Networking\",\"label\":\"Networking\"},{\"value\":\"Messaging & integration\",\"label\":\"Messaging & integration\"},{\"value\":\"Monitoring\",\"label\":\"Monitoring\"},{\"value\":\"CSPM\",\"label\":\"CSPM\"},{\"value\":\"Other\",\"label\":\"Other\"}]"
+          },
+          {
+            "id": "days",
+            "version": "KqlParameterItem/1.0",
+            "name": "Days",
+            "label": "Alert days",
+            "type": 2,
+            "isRequired": true,
+            "value": "90",
+            "typeSettings": {
+              "additionalResourceOptions": [],
+              "showDefault": false
+            },
+            "jsonData": "[{\"value\":\"1\",\"label\":\"1\"},{\"value\":\"7\",\"label\":\"7\"},{\"value\":\"30\",\"label\":\"30\"},{\"value\":\"90\",\"label\":\"90\"},{\"value\":\"365\",\"label\":\"365\"}]"
+          },
+          {
+            "id": "tab",
+            "version": "KqlParameterItem/1.0",
+            "name": "Tab",
+            "type": 1,
+            "isHiddenWhenLocked": true,
+            "value": "overview"
+          }
+        ]
+      }
+    },
+    {
+      "type": 11,
+      "name": "tabs",
+      "content": {
+        "version": "LinkItem/1.0",
+        "style": "tabs",
+        "links": [
+          {
+            "id": "tab-overview",
+            "cellValue": "Tab",
+            "linkTarget": "parameter",
+            "linkLabel": "Overview",
+            "subTarget": "overview",
+            "style": "link"
+          },
+          {
+            "id": "tab-coverage",
+            "cellValue": "Tab",
+            "linkTarget": "parameter",
+            "linkLabel": "Plans and coverage",
+            "subTarget": "coverage",
+            "style": "link"
+          },
+          {
+            "id": "tab-inventory",
+            "cellValue": "Tab",
+            "linkTarget": "parameter",
+            "linkLabel": "Workloads and inventory",
+            "subTarget": "inventory",
+            "style": "link"
+          },
+          {
+            "id": "tab-posture",
+            "cellValue": "Tab",
+            "linkTarget": "parameter",
+            "linkLabel": "CSPM and recommendations",
+            "subTarget": "posture",
+            "style": "link"
+          },
+          {
+            "id": "tab-alerts",
+            "cellValue": "Tab",
+            "linkTarget": "parameter",
+            "linkLabel": "Alerts",
+            "subTarget": "alerts",
+            "style": "link"
+          },
+          {
+            "id": "tab-aws",
+            "cellValue": "Tab",
+            "linkTarget": "parameter",
+            "linkLabel": "Connected AWS",
+            "subTarget": "aws",
+            "style": "link"
+          },
+          {
+            "id": "tab-compliance",
+            "cellValue": "Tab",
+            "linkTarget": "parameter",
+            "linkLabel": "Compliance",
+            "subTarget": "compliance",
+            "style": "link"
+          },
+          {
+            "id": "tab-guide",
+            "cellValue": "Tab",
+            "linkTarget": "parameter",
+            "linkLabel": "Guide and limits",
+            "subTarget": "guide",
+            "style": "link"
+          }
+        ]
+      }
+    },
+    {
+      "type": 12,
+      "name": "group-overview",
+      "conditionalVisibility": {
+        "parameterName": "Tab",
+        "comparison": "isEqualTo",
+        "value": "overview"
+      },
+      "content": {
+        "version": "NotebookGroup/1.0",
+        "groupType": "editable",
+        "items": [
+          {
+            "type": 1,
+            "name": "overview-notes",
+            "content": {
+              "json": "## Multi-subscription overview\nThe real scope depends on the subscriptions you select and on your RBAC. The first table shows the visible subscriptions without the Cloud/Workload filters, so you can spot gaps. The other panels apply the filters shown. ARG is a snapshot, not a history."
+            }
+          },
+          {
+            "type": 3,
+            "name": "scope",
+            "content": {
+              "version": "KqlItem/1.0",
+              "title": "Visible subscriptions and Azure plan evidence",
+              "query": "resourcecontainers\n| where type =~ 'microsoft.resources/subscriptions'\n| project subscriptionId, Subscription=name\n| join kind=leftouter (\n    securityresources\n    | where type =~ 'microsoft.security/pricings'\n    | where tolower(id) matches regex '^/subscriptions/[^/]+/providers/microsoft.security/pricings/[^/]+$'\n    | summarize VisiblePlans=count(), StandardPlans=countif(properties.pricingTier =~ 'Standard')\n        by subscriptionId\n) on subscriptionId\n| extend Evidence=iif(isnull(VisiblePlans),'No plan records: check RBAC and ARG','Plans readable')\n| project Subscription, subscriptionId, VisiblePlans, StandardPlans, Evidence\n| order by Subscription asc",
+              "size": 0,
+              "queryType": 1,
+              "resourceType": "microsoft.resourcegraph/resources",
+              "crossComponentResources": [
+                "{Subscriptions}"
+              ],
+              "visualization": "table",
+              "noDataMessage": "No records for the current scope/filters. This does not mean protection or absence of risk; check permissions, sources and availability.",
+              "gridSettings": {
+                "filter": true
+              }
+            }
+          },
+          {
+            "type": 3,
+            "name": "inventory-summary",
+            "content": {
+              "version": "KqlItem/1.0",
+              "title": "Visible inventory per cloud and workload (not coverage)",
+              "query": "securityresources\n| where type =~ 'microsoft.security/assessments'\n| where properties.resourceDetails.Source =~ 'Aws'\n| extend NativeId=tostring(coalesce(properties.resourceDetails.NativeCloudUniqueIdentifier,\n    properties.resourceDetails.NativeResourceId,properties.resourceDetails.Id,\n    properties.resourceDetails.ResourceId))\n| where isnotempty(NativeId)\n| project Cloud='AWS', AssetKey=NativeId,\n    ResourceId=tostring(coalesce(properties.resourceDetails.Id,properties.resourceDetails.ResourceId)),\n    ResourceName=tostring(coalesce(properties.resourceDetails.ResourceName,NativeId)),\n    ResourceType=tolower(tostring(properties.resourceDetails.ResourceType)), subscriptionId,\n    ResourceGroupName=resourceGroup,\n    Region=tostring(extract('^arn:[^:]+:[^:]*:([^:]*):',1,NativeId)),\n    Account=tostring(coalesce(properties.resourceDetails.AwsAccountId,properties.resourceDetails.AccountId,\n        extract('^arn:[^:]+:[^:]*:[^:]*:([^:]*):',1,NativeId))),\n    NativeId, DataSource='AWS assessments',\n    AwsService=tostring(extract('^arn:[^:]+:([^:]+):',1,NativeId))\n| union (resources\n| where type !startswith 'microsoft.awsconnector/' and type !startswith 'microsoft.gcpconnector/'\n| project Cloud='Azure', AssetKey=tolower(id), ResourceId=id, ResourceName=name,\n    ResourceType=tolower(type), subscriptionId, ResourceGroupName=resourceGroup, Region=location,\n    Account='', NativeId=id, DataSource='Azure ARM', AwsService='')\n| extend Workload=case(\n    ResourceType in~ ('microsoft.compute/virtualmachines','microsoft.hybridcompute/machines','microsoft.compute/virtualmachinescalesets') or ResourceType contains 'ec2instance' or ResourceType contains 'autoscaling', 'Servers',\n    ResourceType contains 'kubernetes' or ResourceType contains 'containerservice' or ResourceType contains 'containerregistry' or ResourceType contains 'containerinstance' or ResourceType contains 'containerapp' or ResourceType contains 'ekscluster' or AwsService in~ ('eks','ecs','ecr'), 'Containers',\n    ResourceType startswith 'microsoft.storage/' or ResourceType contains 's3bucket' or ResourceType contains 'ec2volume' or ResourceType contains 'ec2snapshot' or AwsService in~ ('s3','efs','fsx'), 'Storage',\n    ResourceType startswith 'microsoft.sql/' or ResourceType startswith 'microsoft.sqlvirtualmachine/' or ResourceType startswith 'microsoft.dbfor' or ResourceType startswith 'microsoft.documentdb/' or ResourceType startswith 'microsoft.synapse/' or ResourceType contains 'rds' or ResourceType contains 'keyspaces' or ResourceType contains 'athena' or AwsService in~ ('rds','dynamodb','redshift','docdb','neptune','elasticache','cassandra','athena'), 'Databases',\n    ResourceType startswith 'microsoft.web/' or AwsService in~ ('lambda','elasticbeanstalk','apprunner','amplify'), 'App Service',\n    ResourceType startswith 'microsoft.keyvault/' or AwsService in~ ('kms','secretsmanager','acm'), 'Key Vault & secrets',\n    ResourceType startswith 'microsoft.apimanagement/' or AwsService =~ 'apigateway', 'APIs',\n    ResourceType startswith 'microsoft.cognitiveservices/' or ResourceType startswith 'microsoft.machinelearningservices/' or ResourceType startswith 'microsoft.search/' or AwsService in~ ('bedrock','sagemaker','qbusiness'), 'AI',\n    ResourceType contains 'devops' or ResourceType contains 'github' or ResourceType contains 'gitlab' or AwsService in~ ('codebuild','codecommit','codepipeline'), 'DevOps',\n    ResourceType startswith 'microsoft.managedidentity/' or ResourceType contains 'azureiam' or ResourceType contains 'awsiam' or ResourceType contains '/iam' or AwsService =~ 'iam', 'Identities',\n    ResourceType startswith 'microsoft.network/' or AwsService in~ ('elasticloadbalancing','route53','cloudfront','wafv2','network-firewall') or ResourceType contains 'securitygroup' or ResourceType contains 'vpc' or ResourceType contains 'subnet' or ResourceType contains 'routetable' or ResourceType contains 'network-acl', 'Networking',\n    ResourceType startswith 'microsoft.servicebus/' or ResourceType startswith 'microsoft.eventhub/' or ResourceType startswith 'microsoft.eventgrid/' or ResourceType startswith 'microsoft.logic/' or ResourceType startswith 'microsoft.datafactory/' or ResourceType contains 'eventbridge' or ResourceType contains 'sqsqueue' or AwsService in~ ('sqs','sns','events','kinesis','mq','states'), 'Messaging & integration',\n    ResourceType startswith 'microsoft.insights/' or ResourceType startswith 'microsoft.operationalinsights/' or ResourceType contains 'cloudtrail' or AwsService in~ ('cloudtrail','logs','monitoring'), 'Monitoring',\n    ResourceType =~ 'microsoft.resources/subscriptions' or ResourceType contains '/stsaccount' or AwsService =~ 'cloudformation', 'Resource Manager',\n    'Other')\n| summarize ResourceName=take_any(ResourceName), ResourceId=take_any(ResourceId), ResourceTypes=make_set(ResourceType),\n    ResourceGroupName=take_any(ResourceGroupName), Region=take_any(Region), Account=take_any(Account),\n    NativeId=take_any(NativeId), DataSources=make_set(DataSource), Workloads=make_set(Workload)\n    by Cloud, AssetKey, subscriptionId\n| extend Workload=iif(array_length(Workloads)==1,tostring(Workloads[0]),\n    iif(array_length(set_difference(Workloads,dynamic(['Other'])))==1,\n        tostring(set_difference(Workloads,dynamic(['Other']))[0]),'Other'))\n| where '{Cloud}' == 'All' or Cloud == '{Cloud}'\n| where '{Workload}' == 'All' or Workload == '{Workload}'\n| summarize Assets=count() by Cloud, Workload\n| order by Cloud asc, Assets desc",
+              "size": 0,
+              "queryType": 1,
+              "resourceType": "microsoft.resourcegraph/resources",
+              "crossComponentResources": [
+                "{Subscriptions}"
+              ],
+              "visualization": "barchart",
+              "noDataMessage": "No records for the current scope/filters. This does not mean protection or absence of risk; check permissions, sources and availability."
+            }
+          },
+          {
+            "type": 3,
+            "name": "posture-summary",
+            "content": {
+              "version": "KqlItem/1.0",
+              "title": "Current assessments per cloud and workload",
+              "query": "securityresources\n| where type =~ 'microsoft.security/assessments'\n| extend Cloud=case(properties.resourceDetails.Source =~ 'Aws','AWS',\n    properties.resourceDetails.Source =~ 'Azure','Azure','Other')\n| where Cloud in ('Azure','AWS')\n| extend NativeId=tostring(coalesce(properties.resourceDetails.NativeCloudUniqueIdentifier,\n    properties.resourceDetails.NativeResourceId,properties.resourceDetails.Id,properties.resourceDetails.ResourceId)),\n    ResourceId=tostring(coalesce(properties.resourceDetails.Id,properties.resourceDetails.ResourceId,\n        extract('(?i)(.*)/providers/microsoft.security/assessments/',1,id))),\n    State=tostring(properties.status.code), Severity=tostring(properties.metadata.severity),\n    Recommendation=tostring(coalesce(properties.displayName,properties.metadata.displayName)),\n    ResourceType=tolower(tostring(coalesce(properties.resourceDetails.ResourceType,\n        extract('(?i)/providers/([^/]+/[^/]+)',1,tostring(properties.resourceDetails.Id))))),\n    Assessment=id, AssessmentKey=name,\n    PortalLink=tostring(properties.links.azurePortal),\n    RiskLevel=tostring(properties.risk.level)\n| extend AssetKey=iif(Cloud=='Azure',tolower(ResourceId),NativeId),\n    AwsService=iif(Cloud=='AWS',tostring(extract('^arn:[^:]+:([^:]+):',1,NativeId)),''),\n    Account=iif(Cloud=='AWS',tostring(coalesce(properties.resourceDetails.AwsAccountId,\n        properties.resourceDetails.AccountId,extract('^arn:[^:]+:[^:]*:[^:]*:([^:]*):',1,NativeId))),'')\n| extend Workload=case(\n    ResourceType in~ ('microsoft.compute/virtualmachines','microsoft.hybridcompute/machines','microsoft.compute/virtualmachinescalesets') or ResourceType contains 'ec2instance' or ResourceType contains 'autoscaling', 'Servers',\n    ResourceType contains 'kubernetes' or ResourceType contains 'containerservice' or ResourceType contains 'containerregistry' or ResourceType contains 'containerinstance' or ResourceType contains 'containerapp' or ResourceType contains 'ekscluster' or AwsService in~ ('eks','ecs','ecr'), 'Containers',\n    ResourceType startswith 'microsoft.storage/' or ResourceType contains 's3bucket' or ResourceType contains 'ec2volume' or ResourceType contains 'ec2snapshot' or AwsService in~ ('s3','efs','fsx'), 'Storage',\n    ResourceType startswith 'microsoft.sql/' or ResourceType startswith 'microsoft.sqlvirtualmachine/' or ResourceType startswith 'microsoft.dbfor' or ResourceType startswith 'microsoft.documentdb/' or ResourceType startswith 'microsoft.synapse/' or ResourceType contains 'rds' or ResourceType contains 'keyspaces' or ResourceType contains 'athena' or AwsService in~ ('rds','dynamodb','redshift','docdb','neptune','elasticache','cassandra','athena'), 'Databases',\n    ResourceType startswith 'microsoft.web/' or AwsService in~ ('lambda','elasticbeanstalk','apprunner','amplify'), 'App Service',\n    ResourceType startswith 'microsoft.keyvault/' or AwsService in~ ('kms','secretsmanager','acm'), 'Key Vault & secrets',\n    ResourceType startswith 'microsoft.apimanagement/' or AwsService =~ 'apigateway', 'APIs',\n    ResourceType startswith 'microsoft.cognitiveservices/' or ResourceType startswith 'microsoft.machinelearningservices/' or ResourceType startswith 'microsoft.search/' or AwsService in~ ('bedrock','sagemaker','qbusiness'), 'AI',\n    ResourceType contains 'devops' or ResourceType contains 'github' or ResourceType contains 'gitlab' or AwsService in~ ('codebuild','codecommit','codepipeline'), 'DevOps',\n    ResourceType startswith 'microsoft.managedidentity/' or ResourceType contains 'azureiam' or ResourceType contains 'awsiam' or ResourceType contains '/iam' or AwsService =~ 'iam', 'Identities',\n    ResourceType startswith 'microsoft.network/' or AwsService in~ ('elasticloadbalancing','route53','cloudfront','wafv2','network-firewall') or ResourceType contains 'securitygroup' or ResourceType contains 'vpc' or ResourceType contains 'subnet' or ResourceType contains 'routetable' or ResourceType contains 'network-acl', 'Networking',\n    ResourceType startswith 'microsoft.servicebus/' or ResourceType startswith 'microsoft.eventhub/' or ResourceType startswith 'microsoft.eventgrid/' or ResourceType startswith 'microsoft.logic/' or ResourceType startswith 'microsoft.datafactory/' or ResourceType contains 'eventbridge' or ResourceType contains 'sqsqueue' or AwsService in~ ('sqs','sns','events','kinesis','mq','states'), 'Messaging & integration',\n    ResourceType startswith 'microsoft.insights/' or ResourceType startswith 'microsoft.operationalinsights/' or ResourceType contains 'cloudtrail' or AwsService in~ ('cloudtrail','logs','monitoring'), 'Monitoring',\n    ResourceType =~ 'microsoft.resources/subscriptions' or ResourceType contains '/stsaccount' or AwsService =~ 'cloudformation', 'Resource Manager',\n    'Other')\n| where '{Cloud}' == 'All' or Cloud == '{Cloud}'\n| where '{Workload}' == 'All' or Workload == '{Workload}'\n| summarize Assessments=count(), Healthy=countif(State =~ 'Healthy'),\n    Unhealthy=countif(State =~ 'Unhealthy'), NotApplicable=countif(State =~ 'NotApplicable'),\n    OpenHighCritical=countif(State =~ 'Unhealthy' and Severity in~ ('High','Critical'))\n    by Cloud, Workload\n| order by OpenHighCritical desc, Unhealthy desc",
+              "size": 0,
+              "queryType": 1,
+              "resourceType": "microsoft.resourcegraph/resources",
+              "crossComponentResources": [
+                "{Subscriptions}"
+              ],
+              "visualization": "table",
+              "noDataMessage": "No records for the current scope/filters. This does not mean protection or absence of risk; check permissions, sources and availability.",
+              "gridSettings": {
+                "filter": true
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": 12,
+      "name": "group-coverage",
+      "conditionalVisibility": {
+        "parameterName": "Tab",
+        "comparison": "isEqualTo",
+        "value": "coverage"
+      },
+      "content": {
+        "version": "NotebookGroup/1.0",
+        "groupType": "editable",
+        "items": [
+          {
+            "type": 1,
+            "name": "coverage-notes",
+            "content": {
+              "json": "## Plans, configuration and evidence\n**Standard does not mean every asset is protected.** DeclaredCoverage is the literal value from Microsoft.Security/pricings, not something the workbook calculates. An empty field means unknown. Extensions, per-resource exceptions, eligibility, agents and connectors must be checked before claiming effective protection.\n\nAzure plans are hidden when you select AWS. The asset/assessment correlation is calculated for Azure; it measures observed posture, not licensing or sensor health. The AWS assets in the main view come from assessments and are not an independent coverage denominator. Resource-level records and extensions may not be published to ARG."
+            }
+          },
+          {
+            "type": 3,
+            "name": "plans",
+            "content": {
+              "version": "KqlItem/1.0",
+              "title": "All Azure plans: tier, sub-plan and declared coverage",
+              "query": "securityresources\n| where type =~ 'microsoft.security/pricings'\n| where tolower(id) matches regex '^/subscriptions/[^/]+/providers/microsoft.security/pricings/[^/]+$'\n| extend Plan=name, Level=tostring(properties.pricingTier),\n    Subplan=tostring(properties.subPlan),\n    DeclaredCoverage=tostring(properties.resourcesCoverageStatus),\n    Deprecated=tobool(properties.deprecated), ReplacedBy=properties.replacedBy,\n    Inherited=tostring(properties.inherited), Extensions=properties.extensions\n| extend Workload=case(\n    Plan =~ 'VirtualMachines', 'Servers',\n    Plan in~ ('Containers','ContainerRegistry','KubernetesService'), 'Containers',\n    Plan =~ 'StorageAccounts', 'Storage',\n    Plan in~ ('SqlServers','SqlServerVirtualMachines','OpenSourceRelationalDatabases','CosmosDbs'), 'Databases',\n    Plan =~ 'AppServices', 'App Service',\n    Plan =~ 'KeyVaults', 'Key Vault & secrets',\n    Plan =~ 'Arm', 'Resource Manager',\n    Plan =~ 'Api', 'APIs',\n    Plan =~ 'AI', 'AI',\n    Plan in~ ('CloudPosture','FoundationalCspm','Discovery','SecurityPosture'), 'CSPM',\n    Plan =~ 'Dns', 'Networking',\n    'Other')\n| where '{Cloud}' in ('All','Azure')\n| where '{Workload}' == 'All' or Workload == '{Workload}'\n| join kind=leftouter (resourcecontainers\n| where type =~ 'microsoft.resources/subscriptions'\n| project subscriptionId, Subscription=name) on subscriptionId\n| project Subscription, subscriptionId, Plan, Workload, Level, Subplan,\n    DeclaredCoverage, Deprecated, ReplacedBy, Inherited\n| order by Subscription asc, Workload asc, Plan asc",
+              "size": 0,
+              "queryType": 1,
+              "resourceType": "microsoft.resourcegraph/resources",
+              "crossComponentResources": [
+                "{Subscriptions}"
+              ],
+              "visualization": "table",
+              "noDataMessage": "No records for the current scope/filters. This does not mean protection or absence of risk; check permissions, sources and availability.",
+              "gridSettings": {
+                "filter": true
+              }
+            }
+          },
+          {
+            "type": 3,
+            "name": "plan-extensions",
+            "content": {
+              "version": "KqlItem/1.0",
+              "title": "Published Azure plan extensions",
+              "query": "securityresources\n| where type =~ 'microsoft.security/pricings'\n| where tolower(id) matches regex '^/subscriptions/[^/]+/providers/microsoft.security/pricings/[^/]+$'\n| extend Plan=name, Level=tostring(properties.pricingTier),\n    Subplan=tostring(properties.subPlan),\n    DeclaredCoverage=tostring(properties.resourcesCoverageStatus),\n    Deprecated=tobool(properties.deprecated), ReplacedBy=properties.replacedBy,\n    Inherited=tostring(properties.inherited), Extensions=properties.extensions\n| extend Workload=case(\n    Plan =~ 'VirtualMachines', 'Servers',\n    Plan in~ ('Containers','ContainerRegistry','KubernetesService'), 'Containers',\n    Plan =~ 'StorageAccounts', 'Storage',\n    Plan in~ ('SqlServers','SqlServerVirtualMachines','OpenSourceRelationalDatabases','CosmosDbs'), 'Databases',\n    Plan =~ 'AppServices', 'App Service',\n    Plan =~ 'KeyVaults', 'Key Vault & secrets',\n    Plan =~ 'Arm', 'Resource Manager',\n    Plan =~ 'Api', 'APIs',\n    Plan =~ 'AI', 'AI',\n    Plan in~ ('CloudPosture','FoundationalCspm','Discovery','SecurityPosture'), 'CSPM',\n    Plan =~ 'Dns', 'Networking',\n    'Other')\n| where '{Cloud}' in ('All','Azure')\n| where '{Workload}' == 'All' or Workload == '{Workload}'\n| mv-expand Extension=Extensions\n| project subscriptionId, Plan, Workload, Extension=tostring(Extension.name),\n    Enabled=tostring(Extension.isEnabled)\n| order by subscriptionId asc, Plan asc",
+              "size": 0,
+              "queryType": 1,
+              "resourceType": "microsoft.resourcegraph/resources",
+              "crossComponentResources": [
+                "{Subscriptions}"
+              ],
+              "visualization": "table",
+              "noDataMessage": "No records for the current scope/filters. This does not mean protection or absence of risk; check permissions, sources and availability.",
+              "gridSettings": {
+                "filter": true
+              }
+            }
+          },
+          {
+            "type": 3,
+            "name": "resource-pricing",
+            "content": {
+              "version": "KqlItem/1.0",
+              "title": "Resource-level configuration published to ARG",
+              "query": "securityresources\n| where type =~ 'microsoft.security/pricings'\n| where not(tolower(id) matches regex '^/subscriptions/[^/]+/providers/microsoft.security/pricings/[^/]+$')\n| extend Plan=name\n| extend Workload=case(\n    Plan =~ 'VirtualMachines', 'Servers',\n    Plan in~ ('Containers','ContainerRegistry','KubernetesService'), 'Containers',\n    Plan =~ 'StorageAccounts', 'Storage',\n    Plan in~ ('SqlServers','SqlServerVirtualMachines','OpenSourceRelationalDatabases','CosmosDbs'), 'Databases',\n    Plan =~ 'AppServices', 'App Service',\n    Plan =~ 'KeyVaults', 'Key Vault & secrets',\n    Plan =~ 'Arm', 'Resource Manager',\n    Plan =~ 'Api', 'APIs',\n    Plan =~ 'AI', 'AI',\n    Plan in~ ('CloudPosture','FoundationalCspm','Discovery','SecurityPosture'), 'CSPM',\n    Plan =~ 'Dns', 'Networking',\n    'Other')\n| where '{Cloud}' in ('All','Azure')\n| where '{Workload}' == 'All' or Workload == '{Workload}'\n| project subscriptionId, Workload, Plan, Configuration=id,\n    Level=tostring(properties.pricingTier), Subplan=tostring(properties.subPlan),\n    Inherited=tostring(properties.inherited), DeclaredCoverage=tostring(properties.resourcesCoverageStatus)\n| order by subscriptionId asc\n| take 500",
+              "size": 0,
+              "queryType": 1,
+              "resourceType": "microsoft.resourcegraph/resources",
+              "crossComponentResources": [
+                "{Subscriptions}"
+              ],
+              "visualization": "table",
+              "noDataMessage": "No records for the current scope/filters. This does not mean protection or absence of risk; check permissions, sources and availability.",
+              "gridSettings": {
+                "filter": true
+              }
+            }
+          },
+          {
+            "type": 3,
+            "name": "evaluated-assets",
+            "content": {
+              "version": "KqlItem/1.0",
+              "title": "Azure assets with/without a matching assessment (does not measure protection)",
+              "query": "resources\n| where type !startswith 'microsoft.awsconnector/' and type !startswith 'microsoft.gcpconnector/'\n| project Cloud='Azure', AssetKey=tolower(id), ResourceId=id, ResourceName=name,\n    ResourceType=tolower(type), subscriptionId, ResourceGroupName=resourceGroup, Region=location,\n    Account='', NativeId=id, DataSource='Azure ARM', AwsService=''\n| extend Workload=case(\n    ResourceType in~ ('microsoft.compute/virtualmachines','microsoft.hybridcompute/machines','microsoft.compute/virtualmachinescalesets') or ResourceType contains 'ec2instance' or ResourceType contains 'autoscaling', 'Servers',\n    ResourceType contains 'kubernetes' or ResourceType contains 'containerservice' or ResourceType contains 'containerregistry' or ResourceType contains 'containerinstance' or ResourceType contains 'containerapp' or ResourceType contains 'ekscluster' or AwsService in~ ('eks','ecs','ecr'), 'Containers',\n    ResourceType startswith 'microsoft.storage/' or ResourceType contains 's3bucket' or ResourceType contains 'ec2volume' or ResourceType contains 'ec2snapshot' or AwsService in~ ('s3','efs','fsx'), 'Storage',\n    ResourceType startswith 'microsoft.sql/' or ResourceType startswith 'microsoft.sqlvirtualmachine/' or ResourceType startswith 'microsoft.dbfor' or ResourceType startswith 'microsoft.documentdb/' or ResourceType startswith 'microsoft.synapse/' or ResourceType contains 'rds' or ResourceType contains 'keyspaces' or ResourceType contains 'athena' or AwsService in~ ('rds','dynamodb','redshift','docdb','neptune','elasticache','cassandra','athena'), 'Databases',\n    ResourceType startswith 'microsoft.web/' or AwsService in~ ('lambda','elasticbeanstalk','apprunner','amplify'), 'App Service',\n    ResourceType startswith 'microsoft.keyvault/' or AwsService in~ ('kms','secretsmanager','acm'), 'Key Vault & secrets',\n    ResourceType startswith 'microsoft.apimanagement/' or AwsService =~ 'apigateway', 'APIs',\n    ResourceType startswith 'microsoft.cognitiveservices/' or ResourceType startswith 'microsoft.machinelearningservices/' or ResourceType startswith 'microsoft.search/' or AwsService in~ ('bedrock','sagemaker','qbusiness'), 'AI',\n    ResourceType contains 'devops' or ResourceType contains 'github' or ResourceType contains 'gitlab' or AwsService in~ ('codebuild','codecommit','codepipeline'), 'DevOps',\n    ResourceType startswith 'microsoft.managedidentity/' or ResourceType contains 'azureiam' or ResourceType contains 'awsiam' or ResourceType contains '/iam' or AwsService =~ 'iam', 'Identities',\n    ResourceType startswith 'microsoft.network/' or AwsService in~ ('elasticloadbalancing','route53','cloudfront','wafv2','network-firewall') or ResourceType contains 'securitygroup' or ResourceType contains 'vpc' or ResourceType contains 'subnet' or ResourceType contains 'routetable' or ResourceType contains 'network-acl', 'Networking',\n    ResourceType startswith 'microsoft.servicebus/' or ResourceType startswith 'microsoft.eventhub/' or ResourceType startswith 'microsoft.eventgrid/' or ResourceType startswith 'microsoft.logic/' or ResourceType startswith 'microsoft.datafactory/' or ResourceType contains 'eventbridge' or ResourceType contains 'sqsqueue' or AwsService in~ ('sqs','sns','events','kinesis','mq','states'), 'Messaging & integration',\n    ResourceType startswith 'microsoft.insights/' or ResourceType startswith 'microsoft.operationalinsights/' or ResourceType contains 'cloudtrail' or AwsService in~ ('cloudtrail','logs','monitoring'), 'Monitoring',\n    ResourceType =~ 'microsoft.resources/subscriptions' or ResourceType contains '/stsaccount' or AwsService =~ 'cloudformation', 'Resource Manager',\n    'Other')\n| where '{Cloud}' in ('All','Azure')\n| where '{Workload}' == 'All' or Workload == '{Workload}'\n| join kind=leftouter (\n    securityresources\n| where type =~ 'microsoft.security/assessments'\n| extend Cloud=case(properties.resourceDetails.Source =~ 'Aws','AWS',\n    properties.resourceDetails.Source =~ 'Azure','Azure','Other')\n| where Cloud in ('Azure','AWS')\n| extend NativeId=tostring(coalesce(properties.resourceDetails.NativeCloudUniqueIdentifier,\n    properties.resourceDetails.NativeResourceId,properties.resourceDetails.Id,properties.resourceDetails.ResourceId)),\n    ResourceId=tostring(coalesce(properties.resourceDetails.Id,properties.resourceDetails.ResourceId,\n        extract('(?i)(.*)/providers/microsoft.security/assessments/',1,id))),\n    State=tostring(properties.status.code), Severity=tostring(properties.metadata.severity),\n    Recommendation=tostring(coalesce(properties.displayName,properties.metadata.displayName)),\n    ResourceType=tolower(tostring(coalesce(properties.resourceDetails.ResourceType,\n        extract('(?i)/providers/([^/]+/[^/]+)',1,tostring(properties.resourceDetails.Id))))),\n    Assessment=id, AssessmentKey=name,\n    PortalLink=tostring(properties.links.azurePortal),\n    RiskLevel=tostring(properties.risk.level)\n| extend AssetKey=iif(Cloud=='Azure',tolower(ResourceId),NativeId),\n    AwsService=iif(Cloud=='AWS',tostring(extract('^arn:[^:]+:([^:]+):',1,NativeId)),''),\n    Account=iif(Cloud=='AWS',tostring(coalesce(properties.resourceDetails.AwsAccountId,\n        properties.resourceDetails.AccountId,extract('^arn:[^:]+:[^:]*:[^:]*:([^:]*):',1,NativeId))),'')\n| extend Workload=case(\n    ResourceType in~ ('microsoft.compute/virtualmachines','microsoft.hybridcompute/machines','microsoft.compute/virtualmachinescalesets') or ResourceType contains 'ec2instance' or ResourceType contains 'autoscaling', 'Servers',\n    ResourceType contains 'kubernetes' or ResourceType contains 'containerservice' or ResourceType contains 'containerregistry' or ResourceType contains 'containerinstance' or ResourceType contains 'containerapp' or ResourceType contains 'ekscluster' or AwsService in~ ('eks','ecs','ecr'), 'Containers',\n    ResourceType startswith 'microsoft.storage/' or ResourceType contains 's3bucket' or ResourceType contains 'ec2volume' or ResourceType contains 'ec2snapshot' or AwsService in~ ('s3','efs','fsx'), 'Storage',\n    ResourceType startswith 'microsoft.sql/' or ResourceType startswith 'microsoft.sqlvirtualmachine/' or ResourceType startswith 'microsoft.dbfor' or ResourceType startswith 'microsoft.documentdb/' or ResourceType startswith 'microsoft.synapse/' or ResourceType contains 'rds' or ResourceType contains 'keyspaces' or ResourceType contains 'athena' or AwsService in~ ('rds','dynamodb','redshift','docdb','neptune','elasticache','cassandra','athena'), 'Databases',\n    ResourceType startswith 'microsoft.web/' or AwsService in~ ('lambda','elasticbeanstalk','apprunner','amplify'), 'App Service',\n    ResourceType startswith 'microsoft.keyvault/' or AwsService in~ ('kms','secretsmanager','acm'), 'Key Vault & secrets',\n    ResourceType startswith 'microsoft.apimanagement/' or AwsService =~ 'apigateway', 'APIs',\n    ResourceType startswith 'microsoft.cognitiveservices/' or ResourceType startswith 'microsoft.machinelearningservices/' or ResourceType startswith 'microsoft.search/' or AwsService in~ ('bedrock','sagemaker','qbusiness'), 'AI',\n    ResourceType contains 'devops' or ResourceType contains 'github' or ResourceType contains 'gitlab' or AwsService in~ ('codebuild','codecommit','codepipeline'), 'DevOps',\n    ResourceType startswith 'microsoft.managedidentity/' or ResourceType contains 'azureiam' or ResourceType contains 'awsiam' or ResourceType contains '/iam' or AwsService =~ 'iam', 'Identities',\n    ResourceType startswith 'microsoft.network/' or AwsService in~ ('elasticloadbalancing','route53','cloudfront','wafv2','network-firewall') or ResourceType contains 'securitygroup' or ResourceType contains 'vpc' or ResourceType contains 'subnet' or ResourceType contains 'routetable' or ResourceType contains 'network-acl', 'Networking',\n    ResourceType startswith 'microsoft.servicebus/' or ResourceType startswith 'microsoft.eventhub/' or ResourceType startswith 'microsoft.eventgrid/' or ResourceType startswith 'microsoft.logic/' or ResourceType startswith 'microsoft.datafactory/' or ResourceType contains 'eventbridge' or ResourceType contains 'sqsqueue' or AwsService in~ ('sqs','sns','events','kinesis','mq','states'), 'Messaging & integration',\n    ResourceType startswith 'microsoft.insights/' or ResourceType startswith 'microsoft.operationalinsights/' or ResourceType contains 'cloudtrail' or AwsService in~ ('cloudtrail','logs','monitoring'), 'Monitoring',\n    ResourceType =~ 'microsoft.resources/subscriptions' or ResourceType contains '/stsaccount' or AwsService =~ 'cloudformation', 'Resource Manager',\n    'Other')\n| where '{Cloud}' == 'All' or Cloud == '{Cloud}'\n| where '{Workload}' == 'All' or Workload == '{Workload}'\n    | where isnotempty(AssetKey)\n    | summarize Assessments=count(), OpenCount=countif(State =~ 'Unhealthy')\n        by Cloud, AssetKey, subscriptionId\n) on Cloud, AssetKey, subscriptionId\n| summarize Assets=count(), WithAssessment=countif(isnotnull(Assessments)),\n    NoMatchingAssessment=countif(isnull(Assessments)),\n    WithFindings=countif(OpenCount > 0) by Cloud, Workload\n| order by Cloud asc, Workload asc",
+              "size": 0,
+              "queryType": 1,
+              "resourceType": "microsoft.resourcegraph/resources",
+              "crossComponentResources": [
+                "{Subscriptions}"
+              ],
+              "visualization": "table",
+              "noDataMessage": "No records for the current scope/filters. This does not mean protection or absence of risk; check permissions, sources and availability.",
+              "gridSettings": {
+                "filter": true
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": 12,
+      "name": "group-inventory",
+      "conditionalVisibility": {
+        "parameterName": "Tab",
+        "comparison": "isEqualTo",
+        "value": "inventory"
+      },
+      "content": {
+        "version": "NotebookGroup/1.0",
+        "groupType": "editable",
+        "items": [
+          {
+            "type": 1,
+            "name": "inventory-notes",
+            "content": {
+              "json": "## Every visible workload\nIncludes Servers, Containers, Storage, Databases (SQL, PostgreSQL, MySQL, Cosmos DB, RDS...), App Service/Functions, Key Vault/secrets, Resource Manager, APIs, AI, DevOps, Identities and Networking. **Other keeps new or unclassified types** instead of dropping them.\n\nAzure means ARM resources, including registered Arc machines. AWS shows here the assets that appear in Defender assessments. The AWS tab also shows the native AWSResources inventory separately: ARG does not allow joining it with SecurityResources. Don't add both AWS views together. An Arc asset can also be an AWS machine: don't add both clouds up as unique physical machines. Resources outside ARG/RBAC or outside the connectors cannot be discovered by this workbook."
+            }
+          },
+          {
+            "type": 3,
+            "name": "inventory-types",
+            "content": {
+              "version": "KqlItem/1.0",
+              "title": "Full inventory aggregated by type and source",
+              "query": "securityresources\n| where type =~ 'microsoft.security/assessments'\n| where properties.resourceDetails.Source =~ 'Aws'\n| extend NativeId=tostring(coalesce(properties.resourceDetails.NativeCloudUniqueIdentifier,\n    properties.resourceDetails.NativeResourceId,properties.resourceDetails.Id,\n    properties.resourceDetails.ResourceId))\n| where isnotempty(NativeId)\n| project Cloud='AWS', AssetKey=NativeId,\n    ResourceId=tostring(coalesce(properties.resourceDetails.Id,properties.resourceDetails.ResourceId)),\n    ResourceName=tostring(coalesce(properties.resourceDetails.ResourceName,NativeId)),\n    ResourceType=tolower(tostring(properties.resourceDetails.ResourceType)), subscriptionId,\n    ResourceGroupName=resourceGroup,\n    Region=tostring(extract('^arn:[^:]+:[^:]*:([^:]*):',1,NativeId)),\n    Account=tostring(coalesce(properties.resourceDetails.AwsAccountId,properties.resourceDetails.AccountId,\n        extract('^arn:[^:]+:[^:]*:[^:]*:([^:]*):',1,NativeId))),\n    NativeId, DataSource='AWS assessments',\n    AwsService=tostring(extract('^arn:[^:]+:([^:]+):',1,NativeId))\n| union (resources\n| where type !startswith 'microsoft.awsconnector/' and type !startswith 'microsoft.gcpconnector/'\n| project Cloud='Azure', AssetKey=tolower(id), ResourceId=id, ResourceName=name,\n    ResourceType=tolower(type), subscriptionId, ResourceGroupName=resourceGroup, Region=location,\n    Account='', NativeId=id, DataSource='Azure ARM', AwsService='')\n| extend Workload=case(\n    ResourceType in~ ('microsoft.compute/virtualmachines','microsoft.hybridcompute/machines','microsoft.compute/virtualmachinescalesets') or ResourceType contains 'ec2instance' or ResourceType contains 'autoscaling', 'Servers',\n    ResourceType contains 'kubernetes' or ResourceType contains 'containerservice' or ResourceType contains 'containerregistry' or ResourceType contains 'containerinstance' or ResourceType contains 'containerapp' or ResourceType contains 'ekscluster' or AwsService in~ ('eks','ecs','ecr'), 'Containers',\n    ResourceType startswith 'microsoft.storage/' or ResourceType contains 's3bucket' or ResourceType contains 'ec2volume' or ResourceType contains 'ec2snapshot' or AwsService in~ ('s3','efs','fsx'), 'Storage',\n    ResourceType startswith 'microsoft.sql/' or ResourceType startswith 'microsoft.sqlvirtualmachine/' or ResourceType startswith 'microsoft.dbfor' or ResourceType startswith 'microsoft.documentdb/' or ResourceType startswith 'microsoft.synapse/' or ResourceType contains 'rds' or ResourceType contains 'keyspaces' or ResourceType contains 'athena' or AwsService in~ ('rds','dynamodb','redshift','docdb','neptune','elasticache','cassandra','athena'), 'Databases',\n    ResourceType startswith 'microsoft.web/' or AwsService in~ ('lambda','elasticbeanstalk','apprunner','amplify'), 'App Service',\n    ResourceType startswith 'microsoft.keyvault/' or AwsService in~ ('kms','secretsmanager','acm'), 'Key Vault & secrets',\n    ResourceType startswith 'microsoft.apimanagement/' or AwsService =~ 'apigateway', 'APIs',\n    ResourceType startswith 'microsoft.cognitiveservices/' or ResourceType startswith 'microsoft.machinelearningservices/' or ResourceType startswith 'microsoft.search/' or AwsService in~ ('bedrock','sagemaker','qbusiness'), 'AI',\n    ResourceType contains 'devops' or ResourceType contains 'github' or ResourceType contains 'gitlab' or AwsService in~ ('codebuild','codecommit','codepipeline'), 'DevOps',\n    ResourceType startswith 'microsoft.managedidentity/' or ResourceType contains 'azureiam' or ResourceType contains 'awsiam' or ResourceType contains '/iam' or AwsService =~ 'iam', 'Identities',\n    ResourceType startswith 'microsoft.network/' or AwsService in~ ('elasticloadbalancing','route53','cloudfront','wafv2','network-firewall') or ResourceType contains 'securitygroup' or ResourceType contains 'vpc' or ResourceType contains 'subnet' or ResourceType contains 'routetable' or ResourceType contains 'network-acl', 'Networking',\n    ResourceType startswith 'microsoft.servicebus/' or ResourceType startswith 'microsoft.eventhub/' or ResourceType startswith 'microsoft.eventgrid/' or ResourceType startswith 'microsoft.logic/' or ResourceType startswith 'microsoft.datafactory/' or ResourceType contains 'eventbridge' or ResourceType contains 'sqsqueue' or AwsService in~ ('sqs','sns','events','kinesis','mq','states'), 'Messaging & integration',\n    ResourceType startswith 'microsoft.insights/' or ResourceType startswith 'microsoft.operationalinsights/' or ResourceType contains 'cloudtrail' or AwsService in~ ('cloudtrail','logs','monitoring'), 'Monitoring',\n    ResourceType =~ 'microsoft.resources/subscriptions' or ResourceType contains '/stsaccount' or AwsService =~ 'cloudformation', 'Resource Manager',\n    'Other')\n| summarize ResourceName=take_any(ResourceName), ResourceId=take_any(ResourceId), ResourceTypes=make_set(ResourceType),\n    ResourceGroupName=take_any(ResourceGroupName), Region=take_any(Region), Account=take_any(Account),\n    NativeId=take_any(NativeId), DataSources=make_set(DataSource), Workloads=make_set(Workload)\n    by Cloud, AssetKey, subscriptionId\n| extend Workload=iif(array_length(Workloads)==1,tostring(Workloads[0]),\n    iif(array_length(set_difference(Workloads,dynamic(['Other'])))==1,\n        tostring(set_difference(Workloads,dynamic(['Other']))[0]),'Other'))\n| where '{Cloud}' == 'All' or Cloud == '{Cloud}'\n| where '{Workload}' == 'All' or Workload == '{Workload}'\n| extend ResourceTypes=tostring(ResourceTypes), DataSources=tostring(DataSources)\n| summarize Assets=count() by Cloud, Workload, ResourceTypes, DataSources\n| order by Cloud asc, Workload asc, Assets desc",
+              "size": 0,
+              "queryType": 1,
+              "resourceType": "microsoft.resourcegraph/resources",
+              "crossComponentResources": [
+                "{Subscriptions}"
+              ],
+              "visualization": "table",
+              "noDataMessage": "No records for the current scope/filters. This does not mean protection or absence of risk; check permissions, sources and availability.",
+              "gridSettings": {
+                "filter": true
+              }
+            }
+          },
+          {
+            "type": 3,
+            "name": "inventory-detail",
+            "content": {
+              "version": "KqlItem/1.0",
+              "title": "Asset detail (first 500; full totals above)",
+              "query": "securityresources\n| where type =~ 'microsoft.security/assessments'\n| where properties.resourceDetails.Source =~ 'Aws'\n| extend NativeId=tostring(coalesce(properties.resourceDetails.NativeCloudUniqueIdentifier,\n    properties.resourceDetails.NativeResourceId,properties.resourceDetails.Id,\n    properties.resourceDetails.ResourceId))\n| where isnotempty(NativeId)\n| project Cloud='AWS', AssetKey=NativeId,\n    ResourceId=tostring(coalesce(properties.resourceDetails.Id,properties.resourceDetails.ResourceId)),\n    ResourceName=tostring(coalesce(properties.resourceDetails.ResourceName,NativeId)),\n    ResourceType=tolower(tostring(properties.resourceDetails.ResourceType)), subscriptionId,\n    ResourceGroupName=resourceGroup,\n    Region=tostring(extract('^arn:[^:]+:[^:]*:([^:]*):',1,NativeId)),\n    Account=tostring(coalesce(properties.resourceDetails.AwsAccountId,properties.resourceDetails.AccountId,\n        extract('^arn:[^:]+:[^:]*:[^:]*:([^:]*):',1,NativeId))),\n    NativeId, DataSource='AWS assessments',\n    AwsService=tostring(extract('^arn:[^:]+:([^:]+):',1,NativeId))\n| union (resources\n| where type !startswith 'microsoft.awsconnector/' and type !startswith 'microsoft.gcpconnector/'\n| project Cloud='Azure', AssetKey=tolower(id), ResourceId=id, ResourceName=name,\n    ResourceType=tolower(type), subscriptionId, ResourceGroupName=resourceGroup, Region=location,\n    Account='', NativeId=id, DataSource='Azure ARM', AwsService='')\n| extend Workload=case(\n    ResourceType in~ ('microsoft.compute/virtualmachines','microsoft.hybridcompute/machines','microsoft.compute/virtualmachinescalesets') or ResourceType contains 'ec2instance' or ResourceType contains 'autoscaling', 'Servers',\n    ResourceType contains 'kubernetes' or ResourceType contains 'containerservice' or ResourceType contains 'containerregistry' or ResourceType contains 'containerinstance' or ResourceType contains 'containerapp' or ResourceType contains 'ekscluster' or AwsService in~ ('eks','ecs','ecr'), 'Containers',\n    ResourceType startswith 'microsoft.storage/' or ResourceType contains 's3bucket' or ResourceType contains 'ec2volume' or ResourceType contains 'ec2snapshot' or AwsService in~ ('s3','efs','fsx'), 'Storage',\n    ResourceType startswith 'microsoft.sql/' or ResourceType startswith 'microsoft.sqlvirtualmachine/' or ResourceType startswith 'microsoft.dbfor' or ResourceType startswith 'microsoft.documentdb/' or ResourceType startswith 'microsoft.synapse/' or ResourceType contains 'rds' or ResourceType contains 'keyspaces' or ResourceType contains 'athena' or AwsService in~ ('rds','dynamodb','redshift','docdb','neptune','elasticache','cassandra','athena'), 'Databases',\n    ResourceType startswith 'microsoft.web/' or AwsService in~ ('lambda','elasticbeanstalk','apprunner','amplify'), 'App Service',\n    ResourceType startswith 'microsoft.keyvault/' or AwsService in~ ('kms','secretsmanager','acm'), 'Key Vault & secrets',\n    ResourceType startswith 'microsoft.apimanagement/' or AwsService =~ 'apigateway', 'APIs',\n    ResourceType startswith 'microsoft.cognitiveservices/' or ResourceType startswith 'microsoft.machinelearningservices/' or ResourceType startswith 'microsoft.search/' or AwsService in~ ('bedrock','sagemaker','qbusiness'), 'AI',\n    ResourceType contains 'devops' or ResourceType contains 'github' or ResourceType contains 'gitlab' or AwsService in~ ('codebuild','codecommit','codepipeline'), 'DevOps',\n    ResourceType startswith 'microsoft.managedidentity/' or ResourceType contains 'azureiam' or ResourceType contains 'awsiam' or ResourceType contains '/iam' or AwsService =~ 'iam', 'Identities',\n    ResourceType startswith 'microsoft.network/' or AwsService in~ ('elasticloadbalancing','route53','cloudfront','wafv2','network-firewall') or ResourceType contains 'securitygroup' or ResourceType contains 'vpc' or ResourceType contains 'subnet' or ResourceType contains 'routetable' or ResourceType contains 'network-acl', 'Networking',\n    ResourceType startswith 'microsoft.servicebus/' or ResourceType startswith 'microsoft.eventhub/' or ResourceType startswith 'microsoft.eventgrid/' or ResourceType startswith 'microsoft.logic/' or ResourceType startswith 'microsoft.datafactory/' or ResourceType contains 'eventbridge' or ResourceType contains 'sqsqueue' or AwsService in~ ('sqs','sns','events','kinesis','mq','states'), 'Messaging & integration',\n    ResourceType startswith 'microsoft.insights/' or ResourceType startswith 'microsoft.operationalinsights/' or ResourceType contains 'cloudtrail' or AwsService in~ ('cloudtrail','logs','monitoring'), 'Monitoring',\n    ResourceType =~ 'microsoft.resources/subscriptions' or ResourceType contains '/stsaccount' or AwsService =~ 'cloudformation', 'Resource Manager',\n    'Other')\n| summarize ResourceName=take_any(ResourceName), ResourceId=take_any(ResourceId), ResourceTypes=make_set(ResourceType),\n    ResourceGroupName=take_any(ResourceGroupName), Region=take_any(Region), Account=take_any(Account),\n    NativeId=take_any(NativeId), DataSources=make_set(DataSource), Workloads=make_set(Workload)\n    by Cloud, AssetKey, subscriptionId\n| extend Workload=iif(array_length(Workloads)==1,tostring(Workloads[0]),\n    iif(array_length(set_difference(Workloads,dynamic(['Other'])))==1,\n        tostring(set_difference(Workloads,dynamic(['Other']))[0]),'Other'))\n| where '{Cloud}' == 'All' or Cloud == '{Cloud}'\n| where '{Workload}' == 'All' or Workload == '{Workload}'\n| project Cloud, Workload, ResourceName, subscriptionId, Account, Region, ResourceTypes, DataSources, ResourceId, NativeId\n| order by Cloud asc, Workload asc, ResourceName asc, NativeId asc\n| take 500",
+              "size": 0,
+              "queryType": 1,
+              "resourceType": "microsoft.resourcegraph/resources",
+              "crossComponentResources": [
+                "{Subscriptions}"
+              ],
+              "visualization": "table",
+              "noDataMessage": "No records for the current scope/filters. This does not mean protection or absence of risk; check permissions, sources and availability.",
+              "gridSettings": {
+                "filter": true
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": 12,
+      "name": "group-posture",
+      "conditionalVisibility": {
+        "parameterName": "Tab",
+        "comparison": "isEqualTo",
+        "value": "posture"
+      },
+      "content": {
+        "version": "NotebookGroup/1.0",
+        "groupType": "editable",
+        "items": [
+          {
+            "type": 1,
+            "name": "posture-notes",
+            "content": {
+              "json": "## Posture and prioritization\nWe count resource-recommendation assessments, not unique vulnerabilities. Only Unhealthy goes into the open lists; Healthy and NotApplicable are split out in the summary. Severity and risk are different fields. The days range does not filter the current posture or Secure Score; Cloud/Workload do not change the official per-subscription Secure Score."
+            }
+          },
+          {
+            "type": 3,
+            "name": "recommendations-top",
+            "content": {
+              "version": "KqlItem/1.0",
+              "title": "Open recommendations grouped (resource-recommendation assessments)",
+              "query": "securityresources\n| where type =~ 'microsoft.security/assessments'\n| extend Cloud=case(properties.resourceDetails.Source =~ 'Aws','AWS',\n    properties.resourceDetails.Source =~ 'Azure','Azure','Other')\n| where Cloud in ('Azure','AWS')\n| extend NativeId=tostring(coalesce(properties.resourceDetails.NativeCloudUniqueIdentifier,\n    properties.resourceDetails.NativeResourceId,properties.resourceDetails.Id,properties.resourceDetails.ResourceId)),\n    ResourceId=tostring(coalesce(properties.resourceDetails.Id,properties.resourceDetails.ResourceId,\n        extract('(?i)(.*)/providers/microsoft.security/assessments/',1,id))),\n    State=tostring(properties.status.code), Severity=tostring(properties.metadata.severity),\n    Recommendation=tostring(coalesce(properties.displayName,properties.metadata.displayName)),\n    ResourceType=tolower(tostring(coalesce(properties.resourceDetails.ResourceType,\n        extract('(?i)/providers/([^/]+/[^/]+)',1,tostring(properties.resourceDetails.Id))))),\n    Assessment=id, AssessmentKey=name,\n    PortalLink=tostring(properties.links.azurePortal),\n    RiskLevel=tostring(properties.risk.level)\n| extend AssetKey=iif(Cloud=='Azure',tolower(ResourceId),NativeId),\n    AwsService=iif(Cloud=='AWS',tostring(extract('^arn:[^:]+:([^:]+):',1,NativeId)),''),\n    Account=iif(Cloud=='AWS',tostring(coalesce(properties.resourceDetails.AwsAccountId,\n        properties.resourceDetails.AccountId,extract('^arn:[^:]+:[^:]*:[^:]*:([^:]*):',1,NativeId))),'')\n| extend Workload=case(\n    ResourceType in~ ('microsoft.compute/virtualmachines','microsoft.hybridcompute/machines','microsoft.compute/virtualmachinescalesets') or ResourceType contains 'ec2instance' or ResourceType contains 'autoscaling', 'Servers',\n    ResourceType contains 'kubernetes' or ResourceType contains 'containerservice' or ResourceType contains 'containerregistry' or ResourceType contains 'containerinstance' or ResourceType contains 'containerapp' or ResourceType contains 'ekscluster' or AwsService in~ ('eks','ecs','ecr'), 'Containers',\n    ResourceType startswith 'microsoft.storage/' or ResourceType contains 's3bucket' or ResourceType contains 'ec2volume' or ResourceType contains 'ec2snapshot' or AwsService in~ ('s3','efs','fsx'), 'Storage',\n    ResourceType startswith 'microsoft.sql/' or ResourceType startswith 'microsoft.sqlvirtualmachine/' or ResourceType startswith 'microsoft.dbfor' or ResourceType startswith 'microsoft.documentdb/' or ResourceType startswith 'microsoft.synapse/' or ResourceType contains 'rds' or ResourceType contains 'keyspaces' or ResourceType contains 'athena' or AwsService in~ ('rds','dynamodb','redshift','docdb','neptune','elasticache','cassandra','athena'), 'Databases',\n    ResourceType startswith 'microsoft.web/' or AwsService in~ ('lambda','elasticbeanstalk','apprunner','amplify'), 'App Service',\n    ResourceType startswith 'microsoft.keyvault/' or AwsService in~ ('kms','secretsmanager','acm'), 'Key Vault & secrets',\n    ResourceType startswith 'microsoft.apimanagement/' or AwsService =~ 'apigateway', 'APIs',\n    ResourceType startswith 'microsoft.cognitiveservices/' or ResourceType startswith 'microsoft.machinelearningservices/' or ResourceType startswith 'microsoft.search/' or AwsService in~ ('bedrock','sagemaker','qbusiness'), 'AI',\n    ResourceType contains 'devops' or ResourceType contains 'github' or ResourceType contains 'gitlab' or AwsService in~ ('codebuild','codecommit','codepipeline'), 'DevOps',\n    ResourceType startswith 'microsoft.managedidentity/' or ResourceType contains 'azureiam' or ResourceType contains 'awsiam' or ResourceType contains '/iam' or AwsService =~ 'iam', 'Identities',\n    ResourceType startswith 'microsoft.network/' or AwsService in~ ('elasticloadbalancing','route53','cloudfront','wafv2','network-firewall') or ResourceType contains 'securitygroup' or ResourceType contains 'vpc' or ResourceType contains 'subnet' or ResourceType contains 'routetable' or ResourceType contains 'network-acl', 'Networking',\n    ResourceType startswith 'microsoft.servicebus/' or ResourceType startswith 'microsoft.eventhub/' or ResourceType startswith 'microsoft.eventgrid/' or ResourceType startswith 'microsoft.logic/' or ResourceType startswith 'microsoft.datafactory/' or ResourceType contains 'eventbridge' or ResourceType contains 'sqsqueue' or AwsService in~ ('sqs','sns','events','kinesis','mq','states'), 'Messaging & integration',\n    ResourceType startswith 'microsoft.insights/' or ResourceType startswith 'microsoft.operationalinsights/' or ResourceType contains 'cloudtrail' or AwsService in~ ('cloudtrail','logs','monitoring'), 'Monitoring',\n    ResourceType =~ 'microsoft.resources/subscriptions' or ResourceType contains '/stsaccount' or AwsService =~ 'cloudformation', 'Resource Manager',\n    'Other')\n| where '{Cloud}' == 'All' or Cloud == '{Cloud}'\n| where '{Workload}' == 'All' or Workload == '{Workload}'\n| where State =~ 'Unhealthy'\n| summarize OpenAssessments=count() by Cloud, Workload, Recommendation, Severity\n| extend Priority=case(Severity =~ 'Critical',0,Severity =~ 'High',1,\n    Severity =~ 'Medium',2,Severity =~ 'Low',3,4)\n| order by Priority asc, OpenAssessments desc\n| project-away Priority\n| take 500",
+              "size": 0,
+              "queryType": 1,
+              "resourceType": "microsoft.resourcegraph/resources",
+              "crossComponentResources": [
+                "{Subscriptions}"
+              ],
+              "visualization": "table",
+              "noDataMessage": "No records for the current scope/filters. This does not mean protection or absence of risk; check permissions, sources and availability.",
+              "gridSettings": {
+                "filter": true
+              }
+            }
+          },
+          {
+            "type": 3,
+            "name": "recommendations-detail",
+            "content": {
+              "version": "KqlItem/1.0",
+              "title": "Open findings per asset (first 500)",
+              "query": "securityresources\n| where type =~ 'microsoft.security/assessments'\n| extend Cloud=case(properties.resourceDetails.Source =~ 'Aws','AWS',\n    properties.resourceDetails.Source =~ 'Azure','Azure','Other')\n| where Cloud in ('Azure','AWS')\n| extend NativeId=tostring(coalesce(properties.resourceDetails.NativeCloudUniqueIdentifier,\n    properties.resourceDetails.NativeResourceId,properties.resourceDetails.Id,properties.resourceDetails.ResourceId)),\n    ResourceId=tostring(coalesce(properties.resourceDetails.Id,properties.resourceDetails.ResourceId,\n        extract('(?i)(.*)/providers/microsoft.security/assessments/',1,id))),\n    State=tostring(properties.status.code), Severity=tostring(properties.metadata.severity),\n    Recommendation=tostring(coalesce(properties.displayName,properties.metadata.displayName)),\n    ResourceType=tolower(tostring(coalesce(properties.resourceDetails.ResourceType,\n        extract('(?i)/providers/([^/]+/[^/]+)',1,tostring(properties.resourceDetails.Id))))),\n    Assessment=id, AssessmentKey=name,\n    PortalLink=tostring(properties.links.azurePortal),\n    RiskLevel=tostring(properties.risk.level)\n| extend AssetKey=iif(Cloud=='Azure',tolower(ResourceId),NativeId),\n    AwsService=iif(Cloud=='AWS',tostring(extract('^arn:[^:]+:([^:]+):',1,NativeId)),''),\n    Account=iif(Cloud=='AWS',tostring(coalesce(properties.resourceDetails.AwsAccountId,\n        properties.resourceDetails.AccountId,extract('^arn:[^:]+:[^:]*:[^:]*:([^:]*):',1,NativeId))),'')\n| extend Workload=case(\n    ResourceType in~ ('microsoft.compute/virtualmachines','microsoft.hybridcompute/machines','microsoft.compute/virtualmachinescalesets') or ResourceType contains 'ec2instance' or ResourceType contains 'autoscaling', 'Servers',\n    ResourceType contains 'kubernetes' or ResourceType contains 'containerservice' or ResourceType contains 'containerregistry' or ResourceType contains 'containerinstance' or ResourceType contains 'containerapp' or ResourceType contains 'ekscluster' or AwsService in~ ('eks','ecs','ecr'), 'Containers',\n    ResourceType startswith 'microsoft.storage/' or ResourceType contains 's3bucket' or ResourceType contains 'ec2volume' or ResourceType contains 'ec2snapshot' or AwsService in~ ('s3','efs','fsx'), 'Storage',\n    ResourceType startswith 'microsoft.sql/' or ResourceType startswith 'microsoft.sqlvirtualmachine/' or ResourceType startswith 'microsoft.dbfor' or ResourceType startswith 'microsoft.documentdb/' or ResourceType startswith 'microsoft.synapse/' or ResourceType contains 'rds' or ResourceType contains 'keyspaces' or ResourceType contains 'athena' or AwsService in~ ('rds','dynamodb','redshift','docdb','neptune','elasticache','cassandra','athena'), 'Databases',\n    ResourceType startswith 'microsoft.web/' or AwsService in~ ('lambda','elasticbeanstalk','apprunner','amplify'), 'App Service',\n    ResourceType startswith 'microsoft.keyvault/' or AwsService in~ ('kms','secretsmanager','acm'), 'Key Vault & secrets',\n    ResourceType startswith 'microsoft.apimanagement/' or AwsService =~ 'apigateway', 'APIs',\n    ResourceType startswith 'microsoft.cognitiveservices/' or ResourceType startswith 'microsoft.machinelearningservices/' or ResourceType startswith 'microsoft.search/' or AwsService in~ ('bedrock','sagemaker','qbusiness'), 'AI',\n    ResourceType contains 'devops' or ResourceType contains 'github' or ResourceType contains 'gitlab' or AwsService in~ ('codebuild','codecommit','codepipeline'), 'DevOps',\n    ResourceType startswith 'microsoft.managedidentity/' or ResourceType contains 'azureiam' or ResourceType contains 'awsiam' or ResourceType contains '/iam' or AwsService =~ 'iam', 'Identities',\n    ResourceType startswith 'microsoft.network/' or AwsService in~ ('elasticloadbalancing','route53','cloudfront','wafv2','network-firewall') or ResourceType contains 'securitygroup' or ResourceType contains 'vpc' or ResourceType contains 'subnet' or ResourceType contains 'routetable' or ResourceType contains 'network-acl', 'Networking',\n    ResourceType startswith 'microsoft.servicebus/' or ResourceType startswith 'microsoft.eventhub/' or ResourceType startswith 'microsoft.eventgrid/' or ResourceType startswith 'microsoft.logic/' or ResourceType startswith 'microsoft.datafactory/' or ResourceType contains 'eventbridge' or ResourceType contains 'sqsqueue' or AwsService in~ ('sqs','sns','events','kinesis','mq','states'), 'Messaging & integration',\n    ResourceType startswith 'microsoft.insights/' or ResourceType startswith 'microsoft.operationalinsights/' or ResourceType contains 'cloudtrail' or AwsService in~ ('cloudtrail','logs','monitoring'), 'Monitoring',\n    ResourceType =~ 'microsoft.resources/subscriptions' or ResourceType contains '/stsaccount' or AwsService =~ 'cloudformation', 'Resource Manager',\n    'Other')\n| where '{Cloud}' == 'All' or Cloud == '{Cloud}'\n| where '{Workload}' == 'All' or Workload == '{Workload}'\n| where State =~ 'Unhealthy'\n| extend Priority=case(RiskLevel =~ 'Critical',0,Severity =~ 'Critical',0,\n    Severity =~ 'High',1,Severity =~ 'Medium',2,Severity =~ 'Low',3,4)\n| order by Priority asc, Recommendation asc, Assessment asc\n| project Cloud, Workload, Recommendation, Severity, RiskLevel, State, subscriptionId,\n    Account, ResourceType, ResourceId, NativeId, PortalLink\n| take 500",
+              "size": 0,
+              "queryType": 1,
+              "resourceType": "microsoft.resourcegraph/resources",
+              "crossComponentResources": [
+                "{Subscriptions}"
+              ],
+              "visualization": "table",
+              "noDataMessage": "No records for the current scope/filters. This does not mean protection or absence of risk; check permissions, sources and availability.",
+              "gridSettings": {
+                "filter": true
+              }
+            }
+          },
+          {
+            "type": 3,
+            "name": "secure-score",
+            "content": {
+              "version": "KqlItem/1.0",
+              "title": "Published Secure Score per subscription (percentages not averaged)",
+              "query": "securityresources\n| where type =~ 'microsoft.security/securescores' and name =~ 'ascScore'\n| where tolower(id) matches regex '^/subscriptions/[^/]+/providers/microsoft.security/securescores/ascscore$'\n| where '{Cloud}' in ('All','Azure')\n| join kind=leftouter (resourcecontainers\n| where type =~ 'microsoft.resources/subscriptions'\n| project subscriptionId, Subscription=name) on subscriptionId\n| project Subscription, subscriptionId, CurrentScore=todouble(properties.score.current),\n    MaxScore=todouble(properties.score.max), Percent=todouble(properties.score.percentage)*100.0,\n    Weight=todouble(properties.weight)\n| order by Percent asc",
+              "size": 0,
+              "queryType": 1,
+              "resourceType": "microsoft.resourcegraph/resources",
+              "crossComponentResources": [
+                "{Subscriptions}"
+              ],
+              "visualization": "table",
+              "noDataMessage": "No records for the current scope/filters. This does not mean protection or absence of risk; check permissions, sources and availability.",
+              "gridSettings": {
+                "filter": true
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": 12,
+      "name": "group-alerts",
+      "conditionalVisibility": {
+        "parameterName": "Tab",
+        "comparison": "isEqualTo",
+        "value": "alerts"
+      },
+      "content": {
+        "version": "NotebookGroup/1.0",
+        "groupType": "editable",
+        "items": [
+          {
+            "type": 1,
+            "name": "alerts-notes",
+            "content": {
+              "json": "## Defender for Cloud alerts\nUses Microsoft.Security/locations/alerts, no Sentinel and no Log Analytics export. Days only filters these alerts. ARG does not guarantee a full history. The cloud is derived from ResourceIdentifiers; without evidence it stays as Other. The workload is classified by AlertType prefix; unknown ones stay in Other. Selecting All avoids hiding them.\n\nNo rows does not mean no attacks: check the time range, filters, RBAC and whether alerts are published to ARG."
+            }
+          },
+          {
+            "type": 3,
+            "name": "alerts-summary",
+            "content": {
+              "version": "KqlItem/1.0",
+              "title": "Alerts published to ARG: status, cloud and severity",
+              "query": "securityresources\n| where type =~ 'microsoft.security/locations/alerts'\n| extend Alert=tostring(properties.AlertDisplayName), AlertType=tostring(properties.AlertType),\n    Severity=tostring(properties.Severity), State=tostring(properties.Status),\n    StartTime=todatetime(properties.StartTimeUtc),\n    Cloud=case(tostring(properties.ResourceIdentifiers) contains 'arn:aws:'\n        or tostring(properties.ResourceIdentifiers) contains 'Aws'\n        or tostring(properties.ResourceIdentifiers) contains 'AWS','AWS',\n        tostring(properties.ResourceIdentifiers) contains 'Azure','Azure','Other'),\n    Entity=tostring(properties.CompromisedEntity), AlertId=id\n| where StartTime >= ago({Days}d)\n| extend Workload=case(\n    AlertType startswith 'VM_' or AlertType startswith 'Linux_' or AlertType startswith 'Windows_' or AlertType startswith 'SSH_','Servers',\n    AlertType startswith 'K8S_' or AlertType startswith 'Container','Containers',\n    AlertType startswith 'Storage_','Storage',\n    AlertType startswith 'SQL' or AlertType startswith 'PostgreSQL' or AlertType startswith 'CosmosDB' or AlertType startswith 'MYSQL','Databases',\n    AlertType startswith 'AppServices_','App Service',\n    AlertType startswith 'KeyVault_','Key Vault & secrets',\n    AlertType startswith 'ARM_','Resource Manager',\n    AlertType startswith 'API_','APIs',\n    AlertType startswith 'AI_' or AlertType startswith 'AzureAI_' or AlertType startswith 'AI.','AI',\n    'Other')\n| where '{Cloud}' == 'All' or Cloud == '{Cloud}'\n| where '{Workload}' == 'All' or Workload == '{Workload}'\n| summarize Alerts=count() by Cloud, Workload, Severity, State\n| order by Cloud asc, Alerts desc",
+              "size": 0,
+              "queryType": 1,
+              "resourceType": "microsoft.resourcegraph/resources",
+              "crossComponentResources": [
+                "{Subscriptions}"
+              ],
+              "visualization": "table",
+              "noDataMessage": "No records for the current scope/filters. This does not mean protection or absence of risk; check permissions, sources and availability.",
+              "gridSettings": {
+                "filter": true
+              }
+            }
+          },
+          {
+            "type": 3,
+            "name": "alerts-detail",
+            "content": {
+              "version": "KqlItem/1.0",
+              "title": "Alerts in the time range (first 500)",
+              "query": "securityresources\n| where type =~ 'microsoft.security/locations/alerts'\n| extend Alert=tostring(properties.AlertDisplayName), AlertType=tostring(properties.AlertType),\n    Severity=tostring(properties.Severity), State=tostring(properties.Status),\n    StartTime=todatetime(properties.StartTimeUtc),\n    Cloud=case(tostring(properties.ResourceIdentifiers) contains 'arn:aws:'\n        or tostring(properties.ResourceIdentifiers) contains 'Aws'\n        or tostring(properties.ResourceIdentifiers) contains 'AWS','AWS',\n        tostring(properties.ResourceIdentifiers) contains 'Azure','Azure','Other'),\n    Entity=tostring(properties.CompromisedEntity), AlertId=id\n| where StartTime >= ago({Days}d)\n| extend Workload=case(\n    AlertType startswith 'VM_' or AlertType startswith 'Linux_' or AlertType startswith 'Windows_' or AlertType startswith 'SSH_','Servers',\n    AlertType startswith 'K8S_' or AlertType startswith 'Container','Containers',\n    AlertType startswith 'Storage_','Storage',\n    AlertType startswith 'SQL' or AlertType startswith 'PostgreSQL' or AlertType startswith 'CosmosDB' or AlertType startswith 'MYSQL','Databases',\n    AlertType startswith 'AppServices_','App Service',\n    AlertType startswith 'KeyVault_','Key Vault & secrets',\n    AlertType startswith 'ARM_','Resource Manager',\n    AlertType startswith 'API_','APIs',\n    AlertType startswith 'AI_' or AlertType startswith 'AzureAI_' or AlertType startswith 'AI.','AI',\n    'Other')\n| where '{Cloud}' == 'All' or Cloud == '{Cloud}'\n| where '{Workload}' == 'All' or Workload == '{Workload}'\n| project StartTime, Cloud, Workload, Alert, AlertType, Severity, State, Entity, subscriptionId, AlertId\n| order by StartTime desc, AlertId asc\n| take 500",
+              "size": 0,
+              "queryType": 1,
+              "resourceType": "microsoft.resourcegraph/resources",
+              "crossComponentResources": [
+                "{Subscriptions}"
+              ],
+              "visualization": "table",
+              "noDataMessage": "No records for the current scope/filters. This does not mean protection or absence of risk; check permissions, sources and availability.",
+              "gridSettings": {
+                "filter": true
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": 12,
+      "name": "group-aws",
+      "conditionalVisibility": {
+        "parameterName": "Tab",
+        "comparison": "isEqualTo",
+        "value": "aws"
+      },
+      "content": {
+        "version": "NotebookGroup/1.0",
+        "groupType": "editable",
+        "items": [
+          {
+            "type": 1,
+            "name": "aws-notes",
+            "content": {
+              "json": "## AWS connected to Defender for Cloud\nThe selected subscription is the one hosting the connector. Only connected AWS accounts visible to the reader show up. A configured offering does not guarantee that CloudFormation, permissions, discovery or agents are working. An empty ProvisioningState means not exposed.\n\nAssessed assets are de-duplicated by ARN/native identifier and subscription. The native AWSResources inventory is shown separately: ARG refuses to join it with SecurityResources. Both views can be partial and overlap; do NOT add them up. No connector/rows does not mean an account with zero risk."
+            }
+          },
+          {
+            "type": 3,
+            "name": "aws-connectors",
+            "content": {
+              "version": "KqlItem/1.0",
+              "title": "AWS connectors: account and configured offerings",
+              "query": "resources\n| where type =~ 'microsoft.security/securityconnectors'\n| where properties.environmentName =~ 'Aws'\n| where '{Cloud}' in ('All','AWS')\n| extend Offerings=iif(array_length(properties.offerings)>0,properties.offerings,dynamic([{}]))\n| mv-expand Offering=Offerings\n| project Connector=name, subscriptionId, Account=tostring(properties.hierarchyIdentifier),\n    Environment=tostring(properties.environmentData.environmentType),\n    Offering=tostring(Offering.offeringType),\n    ProvisioningState=tostring(properties.provisioningState), ResourceId=id\n| order by Connector asc, Offering asc",
+              "size": 0,
+              "queryType": 1,
+              "resourceType": "microsoft.resourcegraph/resources",
+              "crossComponentResources": [
+                "{Subscriptions}"
+              ],
+              "visualization": "table",
+              "noDataMessage": "No records for the current scope/filters. This does not mean protection or absence of risk; check permissions, sources and availability.",
+              "gridSettings": {
+                "filter": true
+              }
+            }
+          },
+          {
+            "type": 3,
+            "name": "aws-assets",
+            "content": {
+              "version": "KqlItem/1.0",
+              "title": "AWS: assessed assets per account and workload",
+              "query": "securityresources\n| where type =~ 'microsoft.security/assessments'\n| where properties.resourceDetails.Source =~ 'Aws'\n| extend NativeId=tostring(coalesce(properties.resourceDetails.NativeCloudUniqueIdentifier,\n    properties.resourceDetails.NativeResourceId,properties.resourceDetails.Id,\n    properties.resourceDetails.ResourceId))\n| where isnotempty(NativeId)\n| project Cloud='AWS', AssetKey=NativeId,\n    ResourceId=tostring(coalesce(properties.resourceDetails.Id,properties.resourceDetails.ResourceId)),\n    ResourceName=tostring(coalesce(properties.resourceDetails.ResourceName,NativeId)),\n    ResourceType=tolower(tostring(properties.resourceDetails.ResourceType)), subscriptionId,\n    ResourceGroupName=resourceGroup,\n    Region=tostring(extract('^arn:[^:]+:[^:]*:([^:]*):',1,NativeId)),\n    Account=tostring(coalesce(properties.resourceDetails.AwsAccountId,properties.resourceDetails.AccountId,\n        extract('^arn:[^:]+:[^:]*:[^:]*:([^:]*):',1,NativeId))),\n    NativeId, DataSource='AWS assessments',\n    AwsService=tostring(extract('^arn:[^:]+:([^:]+):',1,NativeId))\n| union (resources\n| where type !startswith 'microsoft.awsconnector/' and type !startswith 'microsoft.gcpconnector/'\n| project Cloud='Azure', AssetKey=tolower(id), ResourceId=id, ResourceName=name,\n    ResourceType=tolower(type), subscriptionId, ResourceGroupName=resourceGroup, Region=location,\n    Account='', NativeId=id, DataSource='Azure ARM', AwsService='')\n| extend Workload=case(\n    ResourceType in~ ('microsoft.compute/virtualmachines','microsoft.hybridcompute/machines','microsoft.compute/virtualmachinescalesets') or ResourceType contains 'ec2instance' or ResourceType contains 'autoscaling', 'Servers',\n    ResourceType contains 'kubernetes' or ResourceType contains 'containerservice' or ResourceType contains 'containerregistry' or ResourceType contains 'containerinstance' or ResourceType contains 'containerapp' or ResourceType contains 'ekscluster' or AwsService in~ ('eks','ecs','ecr'), 'Containers',\n    ResourceType startswith 'microsoft.storage/' or ResourceType contains 's3bucket' or ResourceType contains 'ec2volume' or ResourceType contains 'ec2snapshot' or AwsService in~ ('s3','efs','fsx'), 'Storage',\n    ResourceType startswith 'microsoft.sql/' or ResourceType startswith 'microsoft.sqlvirtualmachine/' or ResourceType startswith 'microsoft.dbfor' or ResourceType startswith 'microsoft.documentdb/' or ResourceType startswith 'microsoft.synapse/' or ResourceType contains 'rds' or ResourceType contains 'keyspaces' or ResourceType contains 'athena' or AwsService in~ ('rds','dynamodb','redshift','docdb','neptune','elasticache','cassandra','athena'), 'Databases',\n    ResourceType startswith 'microsoft.web/' or AwsService in~ ('lambda','elasticbeanstalk','apprunner','amplify'), 'App Service',\n    ResourceType startswith 'microsoft.keyvault/' or AwsService in~ ('kms','secretsmanager','acm'), 'Key Vault & secrets',\n    ResourceType startswith 'microsoft.apimanagement/' or AwsService =~ 'apigateway', 'APIs',\n    ResourceType startswith 'microsoft.cognitiveservices/' or ResourceType startswith 'microsoft.machinelearningservices/' or ResourceType startswith 'microsoft.search/' or AwsService in~ ('bedrock','sagemaker','qbusiness'), 'AI',\n    ResourceType contains 'devops' or ResourceType contains 'github' or ResourceType contains 'gitlab' or AwsService in~ ('codebuild','codecommit','codepipeline'), 'DevOps',\n    ResourceType startswith 'microsoft.managedidentity/' or ResourceType contains 'azureiam' or ResourceType contains 'awsiam' or ResourceType contains '/iam' or AwsService =~ 'iam', 'Identities',\n    ResourceType startswith 'microsoft.network/' or AwsService in~ ('elasticloadbalancing','route53','cloudfront','wafv2','network-firewall') or ResourceType contains 'securitygroup' or ResourceType contains 'vpc' or ResourceType contains 'subnet' or ResourceType contains 'routetable' or ResourceType contains 'network-acl', 'Networking',\n    ResourceType startswith 'microsoft.servicebus/' or ResourceType startswith 'microsoft.eventhub/' or ResourceType startswith 'microsoft.eventgrid/' or ResourceType startswith 'microsoft.logic/' or ResourceType startswith 'microsoft.datafactory/' or ResourceType contains 'eventbridge' or ResourceType contains 'sqsqueue' or AwsService in~ ('sqs','sns','events','kinesis','mq','states'), 'Messaging & integration',\n    ResourceType startswith 'microsoft.insights/' or ResourceType startswith 'microsoft.operationalinsights/' or ResourceType contains 'cloudtrail' or AwsService in~ ('cloudtrail','logs','monitoring'), 'Monitoring',\n    ResourceType =~ 'microsoft.resources/subscriptions' or ResourceType contains '/stsaccount' or AwsService =~ 'cloudformation', 'Resource Manager',\n    'Other')\n| summarize ResourceName=take_any(ResourceName), ResourceId=take_any(ResourceId), ResourceTypes=make_set(ResourceType),\n    ResourceGroupName=take_any(ResourceGroupName), Region=take_any(Region), Account=take_any(Account),\n    NativeId=take_any(NativeId), DataSources=make_set(DataSource), Workloads=make_set(Workload)\n    by Cloud, AssetKey, subscriptionId\n| extend Workload=iif(array_length(Workloads)==1,tostring(Workloads[0]),\n    iif(array_length(set_difference(Workloads,dynamic(['Other'])))==1,\n        tostring(set_difference(Workloads,dynamic(['Other']))[0]),'Other'))\n| where '{Cloud}' == 'All' or Cloud == '{Cloud}'\n| where '{Workload}' == 'All' or Workload == '{Workload}'\n| where Cloud=='AWS'\n| extend DataSources=tostring(DataSources)\n| summarize Assets=count() by Account, Workload, Region, DataSources\n| order by Account asc, Workload asc, Assets desc",
+              "size": 0,
+              "queryType": 1,
+              "resourceType": "microsoft.resourcegraph/resources",
+              "crossComponentResources": [
+                "{Subscriptions}"
+              ],
+              "visualization": "table",
+              "noDataMessage": "No records for the current scope/filters. This does not mean protection or absence of risk; check permissions, sources and availability.",
+              "gridSettings": {
+                "filter": true
+              }
+            }
+          },
+          {
+            "type": 3,
+            "name": "aws-native-summary",
+            "content": {
+              "version": "KqlItem/1.0",
+              "title": "AWSResources: complementary native inventory (do not add to assessed)",
+              "query": "awsresources\n| extend NativeId=tostring(coalesce(properties.arn,id))\n| project Cloud='AWS', AssetKey=NativeId, ResourceId=id,\n    ResourceName=tostring(coalesce(properties.publicCloudResourceName,properties.awsProperties.instanceId,properties.awsProperties.clusterName,name)),\n    ResourceType=tolower(type), subscriptionId, ResourceGroupName=resourceGroup,\n    Region=tostring(coalesce(properties.awsRegion,location)),\n    Account=tostring(coalesce(properties.awsAccountId,extract('^arn:[^:]+:[^:]*:[^:]*:([^:]*):',1,NativeId))),\n    NativeId, DataSource='AWSResources',\n    AwsService=tostring(extract('^arn:[^:]+:([^:]+):',1,NativeId))\n| extend Workload=case(\n    ResourceType in~ ('microsoft.compute/virtualmachines','microsoft.hybridcompute/machines','microsoft.compute/virtualmachinescalesets') or ResourceType contains 'ec2instance' or ResourceType contains 'autoscaling', 'Servers',\n    ResourceType contains 'kubernetes' or ResourceType contains 'containerservice' or ResourceType contains 'containerregistry' or ResourceType contains 'containerinstance' or ResourceType contains 'containerapp' or ResourceType contains 'ekscluster' or AwsService in~ ('eks','ecs','ecr'), 'Containers',\n    ResourceType startswith 'microsoft.storage/' or ResourceType contains 's3bucket' or ResourceType contains 'ec2volume' or ResourceType contains 'ec2snapshot' or AwsService in~ ('s3','efs','fsx'), 'Storage',\n    ResourceType startswith 'microsoft.sql/' or ResourceType startswith 'microsoft.sqlvirtualmachine/' or ResourceType startswith 'microsoft.dbfor' or ResourceType startswith 'microsoft.documentdb/' or ResourceType startswith 'microsoft.synapse/' or ResourceType contains 'rds' or ResourceType contains 'keyspaces' or ResourceType contains 'athena' or AwsService in~ ('rds','dynamodb','redshift','docdb','neptune','elasticache','cassandra','athena'), 'Databases',\n    ResourceType startswith 'microsoft.web/' or AwsService in~ ('lambda','elasticbeanstalk','apprunner','amplify'), 'App Service',\n    ResourceType startswith 'microsoft.keyvault/' or AwsService in~ ('kms','secretsmanager','acm'), 'Key Vault & secrets',\n    ResourceType startswith 'microsoft.apimanagement/' or AwsService =~ 'apigateway', 'APIs',\n    ResourceType startswith 'microsoft.cognitiveservices/' or ResourceType startswith 'microsoft.machinelearningservices/' or ResourceType startswith 'microsoft.search/' or AwsService in~ ('bedrock','sagemaker','qbusiness'), 'AI',\n    ResourceType contains 'devops' or ResourceType contains 'github' or ResourceType contains 'gitlab' or AwsService in~ ('codebuild','codecommit','codepipeline'), 'DevOps',\n    ResourceType startswith 'microsoft.managedidentity/' or ResourceType contains 'azureiam' or ResourceType contains 'awsiam' or ResourceType contains '/iam' or AwsService =~ 'iam', 'Identities',\n    ResourceType startswith 'microsoft.network/' or AwsService in~ ('elasticloadbalancing','route53','cloudfront','wafv2','network-firewall') or ResourceType contains 'securitygroup' or ResourceType contains 'vpc' or ResourceType contains 'subnet' or ResourceType contains 'routetable' or ResourceType contains 'network-acl', 'Networking',\n    ResourceType startswith 'microsoft.servicebus/' or ResourceType startswith 'microsoft.eventhub/' or ResourceType startswith 'microsoft.eventgrid/' or ResourceType startswith 'microsoft.logic/' or ResourceType startswith 'microsoft.datafactory/' or ResourceType contains 'eventbridge' or ResourceType contains 'sqsqueue' or AwsService in~ ('sqs','sns','events','kinesis','mq','states'), 'Messaging & integration',\n    ResourceType startswith 'microsoft.insights/' or ResourceType startswith 'microsoft.operationalinsights/' or ResourceType contains 'cloudtrail' or AwsService in~ ('cloudtrail','logs','monitoring'), 'Monitoring',\n    ResourceType =~ 'microsoft.resources/subscriptions' or ResourceType contains '/stsaccount' or AwsService =~ 'cloudformation', 'Resource Manager',\n    'Other')\n| where '{Cloud}' == 'All' or Cloud == '{Cloud}'\n| where '{Workload}' == 'All' or Workload == '{Workload}'\n| summarize Assets=count() by Account, Workload, ResourceType, Region\n| order by Account asc, Workload asc, Assets desc",
+              "size": 0,
+              "queryType": 1,
+              "resourceType": "microsoft.resourcegraph/resources",
+              "crossComponentResources": [
+                "{Subscriptions}"
+              ],
+              "visualization": "table",
+              "noDataMessage": "No records for the current scope/filters. This does not mean protection or absence of risk; check permissions, sources and availability.",
+              "gridSettings": {
+                "filter": true
+              }
+            }
+          },
+          {
+            "type": 3,
+            "name": "aws-native-detail",
+            "content": {
+              "version": "KqlItem/1.0",
+              "title": "AWSResources: native detail (first 500; may overlap with assessed)",
+              "query": "awsresources\n| extend NativeId=tostring(coalesce(properties.arn,id))\n| project Cloud='AWS', AssetKey=NativeId, ResourceId=id,\n    ResourceName=tostring(coalesce(properties.publicCloudResourceName,properties.awsProperties.instanceId,properties.awsProperties.clusterName,name)),\n    ResourceType=tolower(type), subscriptionId, ResourceGroupName=resourceGroup,\n    Region=tostring(coalesce(properties.awsRegion,location)),\n    Account=tostring(coalesce(properties.awsAccountId,extract('^arn:[^:]+:[^:]*:[^:]*:([^:]*):',1,NativeId))),\n    NativeId, DataSource='AWSResources',\n    AwsService=tostring(extract('^arn:[^:]+:([^:]+):',1,NativeId))\n| extend Workload=case(\n    ResourceType in~ ('microsoft.compute/virtualmachines','microsoft.hybridcompute/machines','microsoft.compute/virtualmachinescalesets') or ResourceType contains 'ec2instance' or ResourceType contains 'autoscaling', 'Servers',\n    ResourceType contains 'kubernetes' or ResourceType contains 'containerservice' or ResourceType contains 'containerregistry' or ResourceType contains 'containerinstance' or ResourceType contains 'containerapp' or ResourceType contains 'ekscluster' or AwsService in~ ('eks','ecs','ecr'), 'Containers',\n    ResourceType startswith 'microsoft.storage/' or ResourceType contains 's3bucket' or ResourceType contains 'ec2volume' or ResourceType contains 'ec2snapshot' or AwsService in~ ('s3','efs','fsx'), 'Storage',\n    ResourceType startswith 'microsoft.sql/' or ResourceType startswith 'microsoft.sqlvirtualmachine/' or ResourceType startswith 'microsoft.dbfor' or ResourceType startswith 'microsoft.documentdb/' or ResourceType startswith 'microsoft.synapse/' or ResourceType contains 'rds' or ResourceType contains 'keyspaces' or ResourceType contains 'athena' or AwsService in~ ('rds','dynamodb','redshift','docdb','neptune','elasticache','cassandra','athena'), 'Databases',\n    ResourceType startswith 'microsoft.web/' or AwsService in~ ('lambda','elasticbeanstalk','apprunner','amplify'), 'App Service',\n    ResourceType startswith 'microsoft.keyvault/' or AwsService in~ ('kms','secretsmanager','acm'), 'Key Vault & secrets',\n    ResourceType startswith 'microsoft.apimanagement/' or AwsService =~ 'apigateway', 'APIs',\n    ResourceType startswith 'microsoft.cognitiveservices/' or ResourceType startswith 'microsoft.machinelearningservices/' or ResourceType startswith 'microsoft.search/' or AwsService in~ ('bedrock','sagemaker','qbusiness'), 'AI',\n    ResourceType contains 'devops' or ResourceType contains 'github' or ResourceType contains 'gitlab' or AwsService in~ ('codebuild','codecommit','codepipeline'), 'DevOps',\n    ResourceType startswith 'microsoft.managedidentity/' or ResourceType contains 'azureiam' or ResourceType contains 'awsiam' or ResourceType contains '/iam' or AwsService =~ 'iam', 'Identities',\n    ResourceType startswith 'microsoft.network/' or AwsService in~ ('elasticloadbalancing','route53','cloudfront','wafv2','network-firewall') or ResourceType contains 'securitygroup' or ResourceType contains 'vpc' or ResourceType contains 'subnet' or ResourceType contains 'routetable' or ResourceType contains 'network-acl', 'Networking',\n    ResourceType startswith 'microsoft.servicebus/' or ResourceType startswith 'microsoft.eventhub/' or ResourceType startswith 'microsoft.eventgrid/' or ResourceType startswith 'microsoft.logic/' or ResourceType startswith 'microsoft.datafactory/' or ResourceType contains 'eventbridge' or ResourceType contains 'sqsqueue' or AwsService in~ ('sqs','sns','events','kinesis','mq','states'), 'Messaging & integration',\n    ResourceType startswith 'microsoft.insights/' or ResourceType startswith 'microsoft.operationalinsights/' or ResourceType contains 'cloudtrail' or AwsService in~ ('cloudtrail','logs','monitoring'), 'Monitoring',\n    ResourceType =~ 'microsoft.resources/subscriptions' or ResourceType contains '/stsaccount' or AwsService =~ 'cloudformation', 'Resource Manager',\n    'Other')\n| where '{Cloud}' == 'All' or Cloud == '{Cloud}'\n| where '{Workload}' == 'All' or Workload == '{Workload}'\n| project Workload, ResourceName, Account, Region, ResourceType, subscriptionId, ResourceId, NativeId\n| order by Account asc, Workload asc, NativeId asc\n| take 500",
+              "size": 0,
+              "queryType": 1,
+              "resourceType": "microsoft.resourcegraph/resources",
+              "crossComponentResources": [
+                "{Subscriptions}"
+              ],
+              "visualization": "table",
+              "noDataMessage": "No records for the current scope/filters. This does not mean protection or absence of risk; check permissions, sources and availability.",
+              "gridSettings": {
+                "filter": true
+              }
+            }
+          },
+          {
+            "type": 3,
+            "name": "aws-findings",
+            "content": {
+              "version": "KqlItem/1.0",
+              "title": "AWS: open assessments per account and service",
+              "query": "securityresources\n| where type =~ 'microsoft.security/assessments'\n| extend Cloud=case(properties.resourceDetails.Source =~ 'Aws','AWS',\n    properties.resourceDetails.Source =~ 'Azure','Azure','Other')\n| where Cloud in ('Azure','AWS')\n| extend NativeId=tostring(coalesce(properties.resourceDetails.NativeCloudUniqueIdentifier,\n    properties.resourceDetails.NativeResourceId,properties.resourceDetails.Id,properties.resourceDetails.ResourceId)),\n    ResourceId=tostring(coalesce(properties.resourceDetails.Id,properties.resourceDetails.ResourceId,\n        extract('(?i)(.*)/providers/microsoft.security/assessments/',1,id))),\n    State=tostring(properties.status.code), Severity=tostring(properties.metadata.severity),\n    Recommendation=tostring(coalesce(properties.displayName,properties.metadata.displayName)),\n    ResourceType=tolower(tostring(coalesce(properties.resourceDetails.ResourceType,\n        extract('(?i)/providers/([^/]+/[^/]+)',1,tostring(properties.resourceDetails.Id))))),\n    Assessment=id, AssessmentKey=name,\n    PortalLink=tostring(properties.links.azurePortal),\n    RiskLevel=tostring(properties.risk.level)\n| extend AssetKey=iif(Cloud=='Azure',tolower(ResourceId),NativeId),\n    AwsService=iif(Cloud=='AWS',tostring(extract('^arn:[^:]+:([^:]+):',1,NativeId)),''),\n    Account=iif(Cloud=='AWS',tostring(coalesce(properties.resourceDetails.AwsAccountId,\n        properties.resourceDetails.AccountId,extract('^arn:[^:]+:[^:]*:[^:]*:([^:]*):',1,NativeId))),'')\n| extend Workload=case(\n    ResourceType in~ ('microsoft.compute/virtualmachines','microsoft.hybridcompute/machines','microsoft.compute/virtualmachinescalesets') or ResourceType contains 'ec2instance' or ResourceType contains 'autoscaling', 'Servers',\n    ResourceType contains 'kubernetes' or ResourceType contains 'containerservice' or ResourceType contains 'containerregistry' or ResourceType contains 'containerinstance' or ResourceType contains 'containerapp' or ResourceType contains 'ekscluster' or AwsService in~ ('eks','ecs','ecr'), 'Containers',\n    ResourceType startswith 'microsoft.storage/' or ResourceType contains 's3bucket' or ResourceType contains 'ec2volume' or ResourceType contains 'ec2snapshot' or AwsService in~ ('s3','efs','fsx'), 'Storage',\n    ResourceType startswith 'microsoft.sql/' or ResourceType startswith 'microsoft.sqlvirtualmachine/' or ResourceType startswith 'microsoft.dbfor' or ResourceType startswith 'microsoft.documentdb/' or ResourceType startswith 'microsoft.synapse/' or ResourceType contains 'rds' or ResourceType contains 'keyspaces' or ResourceType contains 'athena' or AwsService in~ ('rds','dynamodb','redshift','docdb','neptune','elasticache','cassandra','athena'), 'Databases',\n    ResourceType startswith 'microsoft.web/' or AwsService in~ ('lambda','elasticbeanstalk','apprunner','amplify'), 'App Service',\n    ResourceType startswith 'microsoft.keyvault/' or AwsService in~ ('kms','secretsmanager','acm'), 'Key Vault & secrets',\n    ResourceType startswith 'microsoft.apimanagement/' or AwsService =~ 'apigateway', 'APIs',\n    ResourceType startswith 'microsoft.cognitiveservices/' or ResourceType startswith 'microsoft.machinelearningservices/' or ResourceType startswith 'microsoft.search/' or AwsService in~ ('bedrock','sagemaker','qbusiness'), 'AI',\n    ResourceType contains 'devops' or ResourceType contains 'github' or ResourceType contains 'gitlab' or AwsService in~ ('codebuild','codecommit','codepipeline'), 'DevOps',\n    ResourceType startswith 'microsoft.managedidentity/' or ResourceType contains 'azureiam' or ResourceType contains 'awsiam' or ResourceType contains '/iam' or AwsService =~ 'iam', 'Identities',\n    ResourceType startswith 'microsoft.network/' or AwsService in~ ('elasticloadbalancing','route53','cloudfront','wafv2','network-firewall') or ResourceType contains 'securitygroup' or ResourceType contains 'vpc' or ResourceType contains 'subnet' or ResourceType contains 'routetable' or ResourceType contains 'network-acl', 'Networking',\n    ResourceType startswith 'microsoft.servicebus/' or ResourceType startswith 'microsoft.eventhub/' or ResourceType startswith 'microsoft.eventgrid/' or ResourceType startswith 'microsoft.logic/' or ResourceType startswith 'microsoft.datafactory/' or ResourceType contains 'eventbridge' or ResourceType contains 'sqsqueue' or AwsService in~ ('sqs','sns','events','kinesis','mq','states'), 'Messaging & integration',\n    ResourceType startswith 'microsoft.insights/' or ResourceType startswith 'microsoft.operationalinsights/' or ResourceType contains 'cloudtrail' or AwsService in~ ('cloudtrail','logs','monitoring'), 'Monitoring',\n    ResourceType =~ 'microsoft.resources/subscriptions' or ResourceType contains '/stsaccount' or AwsService =~ 'cloudformation', 'Resource Manager',\n    'Other')\n| where '{Cloud}' == 'All' or Cloud == '{Cloud}'\n| where '{Workload}' == 'All' or Workload == '{Workload}'\n| where Cloud=='AWS' and State =~ 'Unhealthy'\n| summarize OpenCount=count(), HighOrCritical=countif(Severity in~ ('High','Critical'))\n    by Account, AwsService, Workload\n| order by HighOrCritical desc, OpenCount desc",
+              "size": 0,
+              "queryType": 1,
+              "resourceType": "microsoft.resourcegraph/resources",
+              "crossComponentResources": [
+                "{Subscriptions}"
+              ],
+              "visualization": "table",
+              "noDataMessage": "No records for the current scope/filters. This does not mean protection or absence of risk; check permissions, sources and availability.",
+              "gridSettings": {
+                "filter": true
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": 12,
+      "name": "group-compliance",
+      "conditionalVisibility": {
+        "parameterName": "Tab",
+        "comparison": "isEqualTo",
+        "value": "compliance"
+      },
+      "content": {
+        "version": "NotebookGroup/1.0",
+        "groupType": "editable",
+        "items": [
+          {
+            "type": 1,
+            "name": "compliance-notes",
+            "content": {
+              "json": "## Compliance\nAggregated data published by Defender for Cloud. Only the Subscriptions filter applies: Cloud, Workload and Days do not filter this panel. A subscription-level standard can aggregate several clouds; it is not attributed to Azure or AWS without evidence. If the path belongs to a connector, its correlated provider is shown."
+            }
+          },
+          {
+            "type": 3,
+            "name": "compliance",
+            "content": {
+              "version": "KqlItem/1.0",
+              "title": "Compliance standards published in scope",
+              "query": "securityresources\n| where type =~ 'microsoft.security/regulatorycompliancestandards'\n| extend ConnectorId=tolower(extract('(?i)(.*?/providers/microsoft.security/securityconnectors/[^/]+)',1,id))\n| join kind=leftouter (\n    resources\n    | where type =~ 'microsoft.security/securityconnectors'\n    | project ConnectorId=tolower(id), ConnectorCloud=tostring(properties.environmentName)\n) on ConnectorId\n| project subscriptionId, ComplianceStandard=name,\n    Scope=iif(isempty(ConnectorId),'Subscription (may aggregate several clouds)',\n        tostring(coalesce(ConnectorCloud,'Connector without published provider'))),\n    State=tostring(properties.state), PassedControls=toint(properties.passedControls),\n    FailedControls=toint(properties.failedControls),\n    SkippedControls=toint(properties.skippedControls),\n    UnsupportedControls=toint(properties.unsupportedControls), ResourceId=id\n| order by ComplianceStandard asc, subscriptionId asc",
+              "size": 0,
+              "queryType": 1,
+              "resourceType": "microsoft.resourcegraph/resources",
+              "crossComponentResources": [
+                "{Subscriptions}"
+              ],
+              "visualization": "table",
+              "noDataMessage": "No records for the current scope/filters. This does not mean protection or absence of risk; check permissions, sources and availability.",
+              "gridSettings": {
+                "filter": true
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": 12,
+      "name": "group-guide",
+      "conditionalVisibility": {
+        "parameterName": "Tab",
+        "comparison": "isEqualTo",
+        "value": "guide"
+      },
+      "content": {
+        "version": "NotebookGroup/1.0",
+        "groupType": "editable",
+        "items": [
+          {
+            "type": 1,
+            "name": "guide-notes",
+            "content": {
+              "json": "## How to use it and limits\n1. Open **Defender for Cloud > Workbooks > New > Edit > Advanced Editor**.\n2. Pick **Gallery Template**, paste the content of DefenderForCloud-Multicloud.workbook and click Apply.\n3. Select the subscriptions you can access. To cover a whole tenant, keep All in the picker and check the first table.\n4. Change Cloud and Workload to dig in. Days only applies to alerts. AWS uses the subscription hosting the connector.\n5. If you want to keep it, save a new copy with your own name and resource group; this file does not deploy or enable any plan.\n\n### Interpretation\n| Concept | Source | What it does NOT prove |\n|---|---|---|\n| Azure plan | SecurityResources / pricings | Effective protection of every resource |\n| Extension | pricings.extensions | Sensor installed and working |\n| Azure inventory | Resources | Resources hidden by RBAC or outside ARM |\n| AWS inventory | AWS assessments and a separate AWSResources view | The whole AWS account without full discovery |\n| Assessment | SecurityResources / assessments | Licensing, CWP coverage or a healthy sensor |\n| Alerts | locations/alerts | Full history or absence of attacks |\n| Secure Score / compliance | SecurityResources | Compliance certification |\n\n### Permissions, scale and portability\n- Reader on the resources/subscriptions and Security Reader for Defender data; effective assignments must allow each operation. The workbook never elevates permissions.\n- Each import queries the reader's tenant and subscriptions. It does not cross tenants automatically; Azure Lighthouse needs delegation first.\n- Detail tables are explicitly capped at 500 rows. Aggregates are calculated before the cap; ARG/Workbooks can also impose row/time limits. For big tenants use subsets of subscriptions and paginated exports.\n- Data has refresh latency. Empty fields and missing rows are unknown, not healthy states.\n- The classification is operational; it does not define commercial eligibility. New types stay in Other. A single resource can have several assessments and an Arc server can also exist in AWS.\n- GCP is not included in inventory/assessments. It does not connect new accounts or change billing.\n\n### References\n- [Resource Graph for Defender for Cloud](https://learn.microsoft.com/azure/defender-for-cloud/resource-graph-samples)\n- [Multicloud inventory](https://learn.microsoft.com/azure/defender-for-cloud/asset-inventory)\n- [Official coverage workbook for reference](https://github.com/microsoft/Application-Insights-Workbooks/tree/master/Workbooks/Azure%20Security%20Center/Coverage)\n"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "isLocked": true,
+  "fallbackResourceIds": [
+    "Azure Security Center"
+  ]
+}

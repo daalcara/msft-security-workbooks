@@ -1,0 +1,1266 @@
+{
+  "version": "Notebook/1.0",
+  "items": [
+    {
+      "type": 1,
+      "name": "header",
+      "content": {
+        "json": "# Defender for Cloud | Protected and unprotected resources per workload\n### Azure plus connected clouds and platforms (AWS, GCP, GitHub, Azure DevOps, GitLab, Docker Hub, JFrog)\nOne row per environment (Azure subscription or connector) and one column per workload. Each cell shows **protected resources / total resources** and the **plan level** (for example, ✅ 19/19 · P2).\n\n| Icon | Meaning |\n|---|---|\n| ✅ | Plan enabled and every resource inside the plan scope. For DevOps, **Foundational** = the free DevOps security features |\n| ⚠️ | Some resources are unprotected: excluded from the plan, or Defender reports **partial** coverage |\n| ❌ | **No plan**: no protected resources (except the ones enabled individually). For CSPM, **Foundational** = without the paid Defender CSPM plan |\n| ➖ | Does not apply to that kind of environment, or **no resources** of that workload (the plan is still shown) |\n| ❔ | Plan not published for that subscription, or no count available (**n/a**) |\n\n**Protected** = the resource is inside the scope of an enabled Defender plan and is not excluded (for DevOps, a repository with agentless scanning enabled). It does not check agents, sensors or deployed extensions."
+      }
+    },
+    {
+      "type": 9,
+      "name": "parameters",
+      "content": {
+        "version": "KqlParameterItem/1.0",
+        "style": "above",
+        "parameters": [
+          {
+            "id": "subscriptions",
+            "version": "KqlParameterItem/1.0",
+            "name": "Subscriptions",
+            "label": "Subscriptions",
+            "type": 6,
+            "isRequired": true,
+            "multiSelect": true,
+            "quote": "'",
+            "delimiter": ",",
+            "value": [
+              "value::all"
+            ],
+            "typeSettings": {
+              "additionalResourceOptions": [
+                "value::all"
+              ],
+              "includeAll": true,
+              "showDefault": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": 3,
+      "name": "kpis",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "Resource summary",
+        "query": "resources\n| extend t=tolower(type), k=tolower(tostring(kind))\n| extend Workload=case(\n    t in ('microsoft.compute/virtualmachines','microsoft.compute/virtualmachinescalesets','microsoft.hybridcompute/machines') and tostring(bag_keys(tags)) !contains 'aks-managed-','Servers',\n    t in ('microsoft.containerservice/managedclusters','microsoft.kubernetes/connectedclusters','microsoft.containerregistry/registries'),'Containers',\n    t == 'microsoft.storage/storageaccounts','Storage',\n    t in ('microsoft.sql/servers','microsoft.sql/managedinstances'),'SQL',\n    t == 'microsoft.sqlvirtualmachine/sqlvirtualmachines','SQL on machines',\n    t in ('microsoft.dbforpostgresql/servers','microsoft.dbforpostgresql/flexibleservers','microsoft.dbformysql/servers','microsoft.dbformysql/flexibleservers','microsoft.dbformariadb/servers'),'Open-source DBs',\n    t == 'microsoft.documentdb/databaseaccounts','Cosmos DB',\n    t == 'microsoft.web/sites' and k !contains 'functionapp' and k !contains 'workflowapp','App Service',\n    t == 'microsoft.keyvault/vaults','Key Vault',\n    t == 'microsoft.apimanagement/service','APIs',\n    t == 'microsoft.cognitiveservices/accounts' and k in ('openai','aiservices'),'AI',\n    '')\n| where isnotempty(Workload)\n| summarize Resources=count() by EnvKey=subscriptionId, Workload\n| extend Cloud='Azure'\n| union (resources\n| where type =~ 'microsoft.security/securityconnectors'\n| extend Env=tostring(properties.environmentName), Account=tostring(properties.hierarchyIdentifier)\n| extend Offerings=iff(array_length(properties.offerings) > 0,properties.offerings,dynamic([{}]))\n| mv-expand Offering=Offerings\n| extend OT=tostring(Offering.offeringType)\n| extend Workload=case(OT startswith 'DefenderForServers','Servers',OT startswith 'DefenderForContainers','Containers',OT startswith 'DefenderForDatabases','Open-source DBs',OT startswith 'DefenderForDevOps','DevOps',OT startswith 'DefenderCspm','CSPM','other')\n| extend Level=iff(Workload == 'Servers' and isnotempty(tostring(Offering.subPlan)),tostring(Offering.subPlan),'On')\n| summarize Plan=make_bag(pack(Workload,Level)) by EnvironmentId=id, Environment=name, Identifier=Account, Env\n| extend Cloud=case(Env =~ 'AWS','AWS',Env =~ 'GCP','GCP',Env =~ 'Github','GitHub',Env =~ 'AzureDevOps','Azure DevOps',Env =~ 'GitLab','GitLab',Env =~ 'DockerHub','Docker Hub',Env =~ 'JFrog','JFrog',Env)\n| extend Applies=case(Env in~ ('AWS','GCP'),dynamic(['Servers','Containers','Open-source DBs','CSPM']),Env in~ ('DockerHub','JFrog'),dynamic(['Containers','CSPM']),Env in~ ('Github','AzureDevOps','GitLab'),dynamic(['DevOps']),dynamic(['CSPM']))\n| mv-expand Workload=Applies to typeof(string)\n| extend Level=tostring(Plan[Workload])\n| extend State=iff(isempty(Level) and Workload != 'DevOps','No plan','Plan enabled')\n| extend Level=iff(isempty(Level),iff(Workload in ('CSPM','DevOps'),'Foundational','Off'),Level)\n| project Cloud, Environment, Identifier, EnvironmentId, Workload, Level, State\n| project EnvKey=tolower(EnvironmentId), Cloud, Environment, Identifier, Workload, Level, State)\n| union (securityresources\n| where type in~ ('microsoft.security/pricings','microsoft.security/assessments','microsoft.security/securityconnectors/devops/githubowners/repos','microsoft.security/securityconnectors/devops/azuredevopsorgs/projects/repos')\n| extend RD=properties.resourceDetails\n| extend Fact=case(type =~ 'microsoft.security/pricings' and name in~ ('VirtualMachines','Containers','StorageAccounts','SqlServers','SqlServerVirtualMachines','OpenSourceRelationalDatabases','CosmosDbs','AppServices','KeyVaults','Arm','Api','AI','CloudPosture'),iff(tolower(id) matches regex '^/subscriptions/[^/]+/providers/microsoft.security/pricings/[^/]+$','plan','exception'),type =~ 'microsoft.security/assessments' and tostring(RD.Source) in~ ('AWS','GCP'),'asset',type =~ 'microsoft.security/pricings' or type =~ 'microsoft.security/assessments','','repo')\n| where isnotempty(Fact)\n| extend AssetType=extract('[^/]+$',0,tolower(tostring(RD.ResourceType))), Tier=tostring(properties.pricingTier)\n| extend Workload=case(Fact in ('plan','exception'),case(name =~ 'VirtualMachines','Servers',name =~ 'Containers','Containers',name =~ 'StorageAccounts','Storage',name =~ 'SqlServers','SQL',name =~ 'SqlServerVirtualMachines','SQL on machines',name =~ 'OpenSourceRelationalDatabases','Open-source DBs',name =~ 'CosmosDbs','Cosmos DB',name =~ 'AppServices','App Service',name =~ 'KeyVaults','Key Vault',name =~ 'Arm','Resource Manager',name =~ 'Api','APIs',name =~ 'AI','AI',name =~ 'CloudPosture','CSPM',''),Fact == 'repo','DevOps',case(AssetType in ('ec2instance','computeinstances'),'Servers',\n    AssetType matches regex '^(ekscluster|ecrrepository|gke.*cluster.*|containerclusters?|artifactregistryrepositor.*|containerregistry.*)$','Containers',\n    AssetType matches regex '^(rds(db)?-?(instance|cluster)|cloudsql.*instances?)$','Open-source DBs',\n    ''))\n| where isnotempty(Workload)\n| extend EnvKey=iff(Fact in ('plan','exception'),subscriptionId,tolower(extract('(?i)^(.*?/securityconnectors/[^/]+)',1,iff(Fact == 'asset',tostring(RD.Id),id))))\n| summarize PlanTier=take_anyif(Tier,Fact == 'plan'), PlanSub=take_anyif(tostring(properties.subPlan),Fact == 'plan'), Coverage=take_anyif(tostring(properties.resourcesCoverageStatus),Fact == 'plan'), Excluded=countif(Fact == 'exception' and Tier =~ 'Free'), Included=countif(Fact == 'exception' and Tier =~ 'Standard'), Assets=dcountif(tostring(RD.Id),Fact == 'asset'), Repos=countif(Fact == 'repo'), Scanned=countif(Fact == 'repo' and tostring(properties.onboardingState) =~ 'onboarded' and tobool(properties.isAgentlessScanningEnabled)), IsAzure=countif(Fact in ('plan','exception')) by EnvKey, Workload)\n| summarize Cloud=take_anyif(Cloud,isnotempty(Cloud)), Environment=take_anyif(Environment,isnotempty(Environment)), Identifier=take_anyif(Identifier,isnotempty(Identifier)), Level=take_anyif(Level,isnotempty(Level)), State=take_anyif(State,isnotempty(State)), Resources=max(Resources), PlanTier=take_anyif(PlanTier,isnotempty(PlanTier)), PlanSub=take_anyif(PlanSub,isnotempty(PlanSub)), Coverage=take_anyif(Coverage,isnotempty(Coverage)), Excluded=max(Excluded), Included=max(Included), Assets=max(Assets), Repos=max(Repos), Scanned=max(Scanned), IsAzure=max(IsAzure) by EnvKey, Workload\n| join kind=leftouter (resourcecontainers\n    | where type =~ 'microsoft.resources/subscriptions'\n    | project subscriptionId, SubscriptionName=name) on $left.EnvKey == $right.subscriptionId\n| extend Cloud=case(isnotempty(Cloud),Cloud,IsAzure > 0,'Azure','')\n| where isnotempty(Cloud)\n| extend IsAzure=Cloud =~ 'Azure', Environment=coalesce(Environment,SubscriptionName,EnvKey), Identifier=coalesce(Identifier,EnvKey)\n| extend State=iff(IsAzure,case(PlanTier =~ 'Free','No plan',Coverage in~ ('PartiallyCovered','NotCovered'),'Partial coverage',isnotempty(PlanTier),'Plan enabled','Plan not published'),State)\n| extend Level=iff(IsAzure,case(isempty(PlanTier),'n/a',PlanTier =~ 'Free',iff(Workload == 'CSPM','Foundational','Off'),Workload == 'Storage' and PlanSub =~ 'DefenderForStorageV2','V2',Workload == 'Storage' and isnotempty(PlanSub),'Classic',Workload in ('Servers','APIs') and isnotempty(PlanSub),PlanSub,'On'),Level)\n| extend Countable=not(Workload in ('Resource Manager','CSPM') or Cloud in~ ('Docker Hub','JFrog','GitLab'))\n| extend Total=case(not(Countable),long(null),Workload == 'DevOps',coalesce(Repos,tolong(0)),IsAzure,coalesce(Resources,tolong(0)),coalesce(Assets,tolong(0)))\n| extend Prot=case(isnull(Total),long(null),Workload == 'DevOps',coalesce(Scanned,tolong(0)),IsAzure and State == 'Plan not published',tolong(0),IsAzure and PlanTier =~ 'Free',min_of(coalesce(Included,tolong(0)),Total),IsAzure,Total - min_of(coalesce(Excluded,tolong(0)),Total),State == 'No plan',tolong(0),Total)\n| extend NoData=iff(IsAzure and State == 'Plan not published',Total,tolong(0))\n| extend Unprot=iff(isnull(Total),long(null),Total - Prot - NoData)\n| extend State=case(Total == 0,'No resources',State == 'Plan enabled' and Unprot > 0,'Partial coverage',State == 'No plan' and Prot > 0,'Partial coverage',State)\n| extend Icon=case(State == 'Plan enabled','✅',State == 'Partial coverage','⚠️',State == 'No plan','❌',State == 'No resources','➖','❔')\n| extend Cell=case(isnull(Total),strcat(Icon,' ',Level,iff(Workload in ('Resource Manager','CSPM'),'',' · n/a')),State == 'Plan not published',strcat(Icon,' ',tostring(Total),' · n/a'),State == 'No resources',strcat(Icon,' 0 · ',Level),strcat(Icon,' ',tostring(Prot),'/',tostring(Total),' · ',Level))\n| extend SortOrder=case(Workload == 'Servers',1,Workload == 'Containers',2,Workload == 'Storage',3,Workload == 'SQL',4,Workload == 'SQL on machines',5,Workload == 'Open-source DBs',6,Workload == 'Cosmos DB',7,Workload == 'App Service',8,Workload == 'Key Vault',9,Workload == 'Resource Manager',10,Workload == 'APIs',11,Workload == 'AI',12,Workload == 'CSPM',13,Workload == 'DevOps',14,99)\n| project Cloud, Environment, Identifier, EnvKey, Workload, Level, State, Icon, Cell, Total, Prot, Unprot, NoData, Excluded, SortOrder\n| summarize Environments=dcount(EnvKey), Resources=coalesce(sum(Total),tolong(0)), Protected=coalesce(sum(Prot),tolong(0)), Unprotected=coalesce(sum(Unprot),tolong(0)), NoData=coalesce(sum(NoData),tolong(0))\n| extend Percent=coalesce(iff(isnull(Resources) or Resources - NoData <= 0,real(null),bin(100.0 * Protected / (Resources - NoData),1)),0.0)\n| extend Tiles=pack_array(pack('Metric','Environments evaluated','Value',Environments),pack('Metric','Resources evaluated','Value',Resources),pack('Metric','✅ Protected','Value',Protected),pack('Metric','❌ Unprotected','Value',Unprotected),pack('Metric','% resources protected','Value',Percent))\n| mv-expand Tiles\n| project Metric=tostring(Tiles.Metric), Value=toreal(Tiles.Value)",
+        "size": 0,
+        "queryType": 1,
+        "resourceType": "microsoft.resourcegraph/resources",
+        "crossComponentResources": [
+          "{Subscriptions}"
+        ],
+        "visualization": "tiles",
+        "noDataMessage": "No records for the current scope. Check permissions and the selected subscriptions; this does not mean you are protected.",
+        "tileSettings": {
+          "showBorder": false,
+          "titleContent": {
+            "columnMatch": "Metric",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Value",
+            "formatter": 12,
+            "formatOptions": {
+              "palette": "auto"
+            },
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": 3,
+      "name": "matrix",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "Protected / total resources per environment and workload (Azure and other clouds)",
+        "query": "resources\n| extend t=tolower(type), k=tolower(tostring(kind))\n| extend Workload=case(\n    t in ('microsoft.compute/virtualmachines','microsoft.compute/virtualmachinescalesets','microsoft.hybridcompute/machines') and tostring(bag_keys(tags)) !contains 'aks-managed-','Servers',\n    t in ('microsoft.containerservice/managedclusters','microsoft.kubernetes/connectedclusters','microsoft.containerregistry/registries'),'Containers',\n    t == 'microsoft.storage/storageaccounts','Storage',\n    t in ('microsoft.sql/servers','microsoft.sql/managedinstances'),'SQL',\n    t == 'microsoft.sqlvirtualmachine/sqlvirtualmachines','SQL on machines',\n    t in ('microsoft.dbforpostgresql/servers','microsoft.dbforpostgresql/flexibleservers','microsoft.dbformysql/servers','microsoft.dbformysql/flexibleservers','microsoft.dbformariadb/servers'),'Open-source DBs',\n    t == 'microsoft.documentdb/databaseaccounts','Cosmos DB',\n    t == 'microsoft.web/sites' and k !contains 'functionapp' and k !contains 'workflowapp','App Service',\n    t == 'microsoft.keyvault/vaults','Key Vault',\n    t == 'microsoft.apimanagement/service','APIs',\n    t == 'microsoft.cognitiveservices/accounts' and k in ('openai','aiservices'),'AI',\n    '')\n| where isnotempty(Workload)\n| summarize Resources=count() by EnvKey=subscriptionId, Workload\n| extend Cloud='Azure'\n| union (resources\n| where type =~ 'microsoft.security/securityconnectors'\n| extend Env=tostring(properties.environmentName), Account=tostring(properties.hierarchyIdentifier)\n| extend Offerings=iff(array_length(properties.offerings) > 0,properties.offerings,dynamic([{}]))\n| mv-expand Offering=Offerings\n| extend OT=tostring(Offering.offeringType)\n| extend Workload=case(OT startswith 'DefenderForServers','Servers',OT startswith 'DefenderForContainers','Containers',OT startswith 'DefenderForDatabases','Open-source DBs',OT startswith 'DefenderForDevOps','DevOps',OT startswith 'DefenderCspm','CSPM','other')\n| extend Level=iff(Workload == 'Servers' and isnotempty(tostring(Offering.subPlan)),tostring(Offering.subPlan),'On')\n| summarize Plan=make_bag(pack(Workload,Level)) by EnvironmentId=id, Environment=name, Identifier=Account, Env\n| extend Cloud=case(Env =~ 'AWS','AWS',Env =~ 'GCP','GCP',Env =~ 'Github','GitHub',Env =~ 'AzureDevOps','Azure DevOps',Env =~ 'GitLab','GitLab',Env =~ 'DockerHub','Docker Hub',Env =~ 'JFrog','JFrog',Env)\n| extend Applies=case(Env in~ ('AWS','GCP'),dynamic(['Servers','Containers','Open-source DBs','CSPM']),Env in~ ('DockerHub','JFrog'),dynamic(['Containers','CSPM']),Env in~ ('Github','AzureDevOps','GitLab'),dynamic(['DevOps']),dynamic(['CSPM']))\n| mv-expand Workload=Applies to typeof(string)\n| extend Level=tostring(Plan[Workload])\n| extend State=iff(isempty(Level) and Workload != 'DevOps','No plan','Plan enabled')\n| extend Level=iff(isempty(Level),iff(Workload in ('CSPM','DevOps'),'Foundational','Off'),Level)\n| project Cloud, Environment, Identifier, EnvironmentId, Workload, Level, State\n| project EnvKey=tolower(EnvironmentId), Cloud, Environment, Identifier, Workload, Level, State)\n| union (securityresources\n| where type in~ ('microsoft.security/pricings','microsoft.security/assessments','microsoft.security/securityconnectors/devops/githubowners/repos','microsoft.security/securityconnectors/devops/azuredevopsorgs/projects/repos')\n| extend RD=properties.resourceDetails\n| extend Fact=case(type =~ 'microsoft.security/pricings' and name in~ ('VirtualMachines','Containers','StorageAccounts','SqlServers','SqlServerVirtualMachines','OpenSourceRelationalDatabases','CosmosDbs','AppServices','KeyVaults','Arm','Api','AI','CloudPosture'),iff(tolower(id) matches regex '^/subscriptions/[^/]+/providers/microsoft.security/pricings/[^/]+$','plan','exception'),type =~ 'microsoft.security/assessments' and tostring(RD.Source) in~ ('AWS','GCP'),'asset',type =~ 'microsoft.security/pricings' or type =~ 'microsoft.security/assessments','','repo')\n| where isnotempty(Fact)\n| extend AssetType=extract('[^/]+$',0,tolower(tostring(RD.ResourceType))), Tier=tostring(properties.pricingTier)\n| extend Workload=case(Fact in ('plan','exception'),case(name =~ 'VirtualMachines','Servers',name =~ 'Containers','Containers',name =~ 'StorageAccounts','Storage',name =~ 'SqlServers','SQL',name =~ 'SqlServerVirtualMachines','SQL on machines',name =~ 'OpenSourceRelationalDatabases','Open-source DBs',name =~ 'CosmosDbs','Cosmos DB',name =~ 'AppServices','App Service',name =~ 'KeyVaults','Key Vault',name =~ 'Arm','Resource Manager',name =~ 'Api','APIs',name =~ 'AI','AI',name =~ 'CloudPosture','CSPM',''),Fact == 'repo','DevOps',case(AssetType in ('ec2instance','computeinstances'),'Servers',\n    AssetType matches regex '^(ekscluster|ecrrepository|gke.*cluster.*|containerclusters?|artifactregistryrepositor.*|containerregistry.*)$','Containers',\n    AssetType matches regex '^(rds(db)?-?(instance|cluster)|cloudsql.*instances?)$','Open-source DBs',\n    ''))\n| where isnotempty(Workload)\n| extend EnvKey=iff(Fact in ('plan','exception'),subscriptionId,tolower(extract('(?i)^(.*?/securityconnectors/[^/]+)',1,iff(Fact == 'asset',tostring(RD.Id),id))))\n| summarize PlanTier=take_anyif(Tier,Fact == 'plan'), PlanSub=take_anyif(tostring(properties.subPlan),Fact == 'plan'), Coverage=take_anyif(tostring(properties.resourcesCoverageStatus),Fact == 'plan'), Excluded=countif(Fact == 'exception' and Tier =~ 'Free'), Included=countif(Fact == 'exception' and Tier =~ 'Standard'), Assets=dcountif(tostring(RD.Id),Fact == 'asset'), Repos=countif(Fact == 'repo'), Scanned=countif(Fact == 'repo' and tostring(properties.onboardingState) =~ 'onboarded' and tobool(properties.isAgentlessScanningEnabled)), IsAzure=countif(Fact in ('plan','exception')) by EnvKey, Workload)\n| summarize Cloud=take_anyif(Cloud,isnotempty(Cloud)), Environment=take_anyif(Environment,isnotempty(Environment)), Identifier=take_anyif(Identifier,isnotempty(Identifier)), Level=take_anyif(Level,isnotempty(Level)), State=take_anyif(State,isnotempty(State)), Resources=max(Resources), PlanTier=take_anyif(PlanTier,isnotempty(PlanTier)), PlanSub=take_anyif(PlanSub,isnotempty(PlanSub)), Coverage=take_anyif(Coverage,isnotempty(Coverage)), Excluded=max(Excluded), Included=max(Included), Assets=max(Assets), Repos=max(Repos), Scanned=max(Scanned), IsAzure=max(IsAzure) by EnvKey, Workload\n| join kind=leftouter (resourcecontainers\n    | where type =~ 'microsoft.resources/subscriptions'\n    | project subscriptionId, SubscriptionName=name) on $left.EnvKey == $right.subscriptionId\n| extend Cloud=case(isnotempty(Cloud),Cloud,IsAzure > 0,'Azure','')\n| where isnotempty(Cloud)\n| extend IsAzure=Cloud =~ 'Azure', Environment=coalesce(Environment,SubscriptionName,EnvKey), Identifier=coalesce(Identifier,EnvKey)\n| extend State=iff(IsAzure,case(PlanTier =~ 'Free','No plan',Coverage in~ ('PartiallyCovered','NotCovered'),'Partial coverage',isnotempty(PlanTier),'Plan enabled','Plan not published'),State)\n| extend Level=iff(IsAzure,case(isempty(PlanTier),'n/a',PlanTier =~ 'Free',iff(Workload == 'CSPM','Foundational','Off'),Workload == 'Storage' and PlanSub =~ 'DefenderForStorageV2','V2',Workload == 'Storage' and isnotempty(PlanSub),'Classic',Workload in ('Servers','APIs') and isnotempty(PlanSub),PlanSub,'On'),Level)\n| extend Countable=not(Workload in ('Resource Manager','CSPM') or Cloud in~ ('Docker Hub','JFrog','GitLab'))\n| extend Total=case(not(Countable),long(null),Workload == 'DevOps',coalesce(Repos,tolong(0)),IsAzure,coalesce(Resources,tolong(0)),coalesce(Assets,tolong(0)))\n| extend Prot=case(isnull(Total),long(null),Workload == 'DevOps',coalesce(Scanned,tolong(0)),IsAzure and State == 'Plan not published',tolong(0),IsAzure and PlanTier =~ 'Free',min_of(coalesce(Included,tolong(0)),Total),IsAzure,Total - min_of(coalesce(Excluded,tolong(0)),Total),State == 'No plan',tolong(0),Total)\n| extend NoData=iff(IsAzure and State == 'Plan not published',Total,tolong(0))\n| extend Unprot=iff(isnull(Total),long(null),Total - Prot - NoData)\n| extend State=case(Total == 0,'No resources',State == 'Plan enabled' and Unprot > 0,'Partial coverage',State == 'No plan' and Prot > 0,'Partial coverage',State)\n| extend Icon=case(State == 'Plan enabled','✅',State == 'Partial coverage','⚠️',State == 'No plan','❌',State == 'No resources','➖','❔')\n| extend Cell=case(isnull(Total),strcat(Icon,' ',Level,iff(Workload in ('Resource Manager','CSPM'),'',' · n/a')),State == 'Plan not published',strcat(Icon,' ',tostring(Total),' · n/a'),State == 'No resources',strcat(Icon,' 0 · ',Level),strcat(Icon,' ',tostring(Prot),'/',tostring(Total),' · ',Level))\n| extend SortOrder=case(Workload == 'Servers',1,Workload == 'Containers',2,Workload == 'Storage',3,Workload == 'SQL',4,Workload == 'SQL on machines',5,Workload == 'Open-source DBs',6,Workload == 'Cosmos DB',7,Workload == 'App Service',8,Workload == 'Key Vault',9,Workload == 'Resource Manager',10,Workload == 'APIs',11,Workload == 'AI',12,Workload == 'CSPM',13,Workload == 'DevOps',14,99)\n| project Cloud, Environment, Identifier, EnvKey, Workload, Level, State, Icon, Cell, Total, Prot, Unprot, NoData, Excluded, SortOrder\n| summarize Plan=make_bag(pack(Workload,Cell)), Countables=countif(isnotnull(Total)), Resources=sum(Total), Protected=sum(Prot), Unprotected=sum(Unprot), NoData=coalesce(sum(NoData),tolong(0)) by Cloud, Environment, Identifier\n| extend Resources=iff(Countables == 0,long(null),coalesce(Resources,tolong(0))), Protected=iff(Countables == 0,long(null),coalesce(Protected,tolong(0))), Unprotected=iff(Countables == 0,long(null),coalesce(Unprotected,tolong(0)))\n| extend SortOrder=case(Cloud =~ 'Azure',0,Cloud =~ 'AWS',1,Cloud =~ 'GCP',2,3), Protection=iff(isnull(Resources) or Resources - NoData <= 0,real(null),bin(100.0 * Protected / (Resources - NoData),1))\n| order by SortOrder asc, Cloud asc, Environment asc\n| project Cloud, Environment, Resources, Protected, Unprotected, Protection, Servers=iff(isempty(tostring(Plan['Servers'])),iff(Cloud =~ 'Azure','❔ n/a','➖'),tostring(Plan['Servers'])), Containers=iff(isempty(tostring(Plan['Containers'])),iff(Cloud =~ 'Azure','❔ n/a','➖'),tostring(Plan['Containers'])), Storage=iff(isempty(tostring(Plan['Storage'])),iff(Cloud =~ 'Azure','❔ n/a','➖'),tostring(Plan['Storage'])), SQL=iff(isempty(tostring(Plan['SQL'])),iff(Cloud =~ 'Azure','❔ n/a','➖'),tostring(Plan['SQL'])), SQL_VMs=iff(isempty(tostring(Plan['SQL on machines'])),iff(Cloud =~ 'Azure','❔ n/a','➖'),tostring(Plan['SQL on machines'])), OSS_DBs=iff(isempty(tostring(Plan['Open-source DBs'])),iff(Cloud =~ 'Azure','❔ n/a','➖'),tostring(Plan['Open-source DBs'])), CosmosDB=iff(isempty(tostring(Plan['Cosmos DB'])),iff(Cloud =~ 'Azure','❔ n/a','➖'),tostring(Plan['Cosmos DB'])), AppService=iff(isempty(tostring(Plan['App Service'])),iff(Cloud =~ 'Azure','❔ n/a','➖'),tostring(Plan['App Service'])), KeyVault=iff(isempty(tostring(Plan['Key Vault'])),iff(Cloud =~ 'Azure','❔ n/a','➖'),tostring(Plan['Key Vault'])), ARM=iff(isempty(tostring(Plan['Resource Manager'])),iff(Cloud =~ 'Azure','❔ n/a','➖'),tostring(Plan['Resource Manager'])), APIs=iff(isempty(tostring(Plan['APIs'])),iff(Cloud =~ 'Azure','❔ n/a','➖'),tostring(Plan['APIs'])), AI=iff(isempty(tostring(Plan['AI'])),iff(Cloud =~ 'Azure','❔ n/a','➖'),tostring(Plan['AI'])), CSPM=iff(isempty(tostring(Plan['CSPM'])),iff(Cloud =~ 'Azure','❔ n/a','➖'),tostring(Plan['CSPM'])), DevOps=iff(isempty(tostring(Plan['DevOps'])),'➖',tostring(Plan['DevOps'])), Identifier",
+        "size": 0,
+        "queryType": 1,
+        "resourceType": "microsoft.resourcegraph/resources",
+        "crossComponentResources": [
+          "{Subscriptions}"
+        ],
+        "visualization": "table",
+        "noDataMessage": "No records for the current scope. Check permissions and the selected subscriptions; this does not mean you are protected.",
+        "gridSettings": {
+          "filter": true,
+          "formatters": [
+            {
+              "columnMatch": "Cloud",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "13ch"
+              }
+            },
+            {
+              "columnMatch": "Environment",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "30ch"
+              }
+            },
+            {
+              "columnMatch": "Unprotected",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": ">",
+                    "thresholdValue": "0",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "11ch"
+              }
+            },
+            {
+              "columnMatch": "Protection",
+              "formatter": 4,
+              "formatOptions": {
+                "min": 0,
+                "max": 100,
+                "palette": "redGreen",
+                "customColumnWidthSetting": "16ch"
+              },
+              "numberFormat": {
+                "unit": 1,
+                "options": {
+                  "style": "decimal",
+                  "maximumFractionDigits": 0
+                }
+              }
+            },
+            {
+              "columnMatch": "Servers",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "✅",
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "⚠️",
+                    "representation": "orange",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "❌",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "➖",
+                    "representation": "gray",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "yellow",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "15ch"
+              }
+            },
+            {
+              "columnMatch": "Containers",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "✅",
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "⚠️",
+                    "representation": "orange",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "❌",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "➖",
+                    "representation": "gray",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "yellow",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "15ch"
+              }
+            },
+            {
+              "columnMatch": "Storage",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "✅",
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "⚠️",
+                    "representation": "orange",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "❌",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "➖",
+                    "representation": "gray",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "yellow",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "15ch"
+              }
+            },
+            {
+              "columnMatch": "SQL",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "✅",
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "⚠️",
+                    "representation": "orange",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "❌",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "➖",
+                    "representation": "gray",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "yellow",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "15ch"
+              }
+            },
+            {
+              "columnMatch": "SQL_VMs",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "✅",
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "⚠️",
+                    "representation": "orange",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "❌",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "➖",
+                    "representation": "gray",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "yellow",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "15ch"
+              }
+            },
+            {
+              "columnMatch": "OSS_DBs",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "✅",
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "⚠️",
+                    "representation": "orange",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "❌",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "➖",
+                    "representation": "gray",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "yellow",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "15ch"
+              }
+            },
+            {
+              "columnMatch": "CosmosDB",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "✅",
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "⚠️",
+                    "representation": "orange",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "❌",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "➖",
+                    "representation": "gray",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "yellow",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "15ch"
+              }
+            },
+            {
+              "columnMatch": "AppService",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "✅",
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "⚠️",
+                    "representation": "orange",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "❌",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "➖",
+                    "representation": "gray",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "yellow",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "15ch"
+              }
+            },
+            {
+              "columnMatch": "KeyVault",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "✅",
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "⚠️",
+                    "representation": "orange",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "❌",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "➖",
+                    "representation": "gray",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "yellow",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "15ch"
+              }
+            },
+            {
+              "columnMatch": "ARM",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "✅",
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "⚠️",
+                    "representation": "orange",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "❌",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "➖",
+                    "representation": "gray",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "yellow",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "15ch"
+              }
+            },
+            {
+              "columnMatch": "APIs",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "✅",
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "⚠️",
+                    "representation": "orange",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "❌",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "➖",
+                    "representation": "gray",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "yellow",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "15ch"
+              }
+            },
+            {
+              "columnMatch": "AI",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "✅",
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "⚠️",
+                    "representation": "orange",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "❌",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "➖",
+                    "representation": "gray",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "yellow",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "15ch"
+              }
+            },
+            {
+              "columnMatch": "CSPM",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "✅",
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "⚠️",
+                    "representation": "orange",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "❌",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "➖",
+                    "representation": "gray",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "yellow",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "17ch"
+              }
+            },
+            {
+              "columnMatch": "DevOps",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "✅",
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "⚠️",
+                    "representation": "orange",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "❌",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "➖",
+                    "representation": "gray",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "yellow",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "24ch"
+              }
+            },
+            {
+              "columnMatch": "Identifier",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "38ch"
+              }
+            }
+          ],
+          "labelSettings": [
+            {
+              "columnId": "Cloud",
+              "label": "Cloud / platform"
+            },
+            {
+              "columnId": "Unprotected",
+              "label": "Unprotected"
+            },
+            {
+              "columnId": "Protection",
+              "label": "% protected"
+            },
+            {
+              "columnId": "Servers",
+              "label": "Servers"
+            },
+            {
+              "columnId": "Containers",
+              "label": "Containers"
+            },
+            {
+              "columnId": "Storage",
+              "label": "Storage"
+            },
+            {
+              "columnId": "SQL",
+              "label": "SQL"
+            },
+            {
+              "columnId": "SQL_VMs",
+              "label": "SQL on VMs"
+            },
+            {
+              "columnId": "OSS_DBs",
+              "label": "OSS DBs"
+            },
+            {
+              "columnId": "CosmosDB",
+              "label": "Cosmos DB"
+            },
+            {
+              "columnId": "AppService",
+              "label": "App Service"
+            },
+            {
+              "columnId": "KeyVault",
+              "label": "Key Vault"
+            },
+            {
+              "columnId": "ARM",
+              "label": "Res. Manager"
+            },
+            {
+              "columnId": "APIs",
+              "label": "APIs"
+            },
+            {
+              "columnId": "AI",
+              "label": "AI"
+            },
+            {
+              "columnId": "CSPM",
+              "label": "CSPM"
+            },
+            {
+              "columnId": "DevOps",
+              "label": "DevOps (repos)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 3,
+      "name": "donut",
+      "customWidth": "35",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "Resources by protection state",
+        "query": "resources\n| extend t=tolower(type), k=tolower(tostring(kind))\n| extend Workload=case(\n    t in ('microsoft.compute/virtualmachines','microsoft.compute/virtualmachinescalesets','microsoft.hybridcompute/machines') and tostring(bag_keys(tags)) !contains 'aks-managed-','Servers',\n    t in ('microsoft.containerservice/managedclusters','microsoft.kubernetes/connectedclusters','microsoft.containerregistry/registries'),'Containers',\n    t == 'microsoft.storage/storageaccounts','Storage',\n    t in ('microsoft.sql/servers','microsoft.sql/managedinstances'),'SQL',\n    t == 'microsoft.sqlvirtualmachine/sqlvirtualmachines','SQL on machines',\n    t in ('microsoft.dbforpostgresql/servers','microsoft.dbforpostgresql/flexibleservers','microsoft.dbformysql/servers','microsoft.dbformysql/flexibleservers','microsoft.dbformariadb/servers'),'Open-source DBs',\n    t == 'microsoft.documentdb/databaseaccounts','Cosmos DB',\n    t == 'microsoft.web/sites' and k !contains 'functionapp' and k !contains 'workflowapp','App Service',\n    t == 'microsoft.keyvault/vaults','Key Vault',\n    t == 'microsoft.apimanagement/service','APIs',\n    t == 'microsoft.cognitiveservices/accounts' and k in ('openai','aiservices'),'AI',\n    '')\n| where isnotempty(Workload)\n| summarize Resources=count() by EnvKey=subscriptionId, Workload\n| extend Cloud='Azure'\n| union (resources\n| where type =~ 'microsoft.security/securityconnectors'\n| extend Env=tostring(properties.environmentName), Account=tostring(properties.hierarchyIdentifier)\n| extend Offerings=iff(array_length(properties.offerings) > 0,properties.offerings,dynamic([{}]))\n| mv-expand Offering=Offerings\n| extend OT=tostring(Offering.offeringType)\n| extend Workload=case(OT startswith 'DefenderForServers','Servers',OT startswith 'DefenderForContainers','Containers',OT startswith 'DefenderForDatabases','Open-source DBs',OT startswith 'DefenderForDevOps','DevOps',OT startswith 'DefenderCspm','CSPM','other')\n| extend Level=iff(Workload == 'Servers' and isnotempty(tostring(Offering.subPlan)),tostring(Offering.subPlan),'On')\n| summarize Plan=make_bag(pack(Workload,Level)) by EnvironmentId=id, Environment=name, Identifier=Account, Env\n| extend Cloud=case(Env =~ 'AWS','AWS',Env =~ 'GCP','GCP',Env =~ 'Github','GitHub',Env =~ 'AzureDevOps','Azure DevOps',Env =~ 'GitLab','GitLab',Env =~ 'DockerHub','Docker Hub',Env =~ 'JFrog','JFrog',Env)\n| extend Applies=case(Env in~ ('AWS','GCP'),dynamic(['Servers','Containers','Open-source DBs','CSPM']),Env in~ ('DockerHub','JFrog'),dynamic(['Containers','CSPM']),Env in~ ('Github','AzureDevOps','GitLab'),dynamic(['DevOps']),dynamic(['CSPM']))\n| mv-expand Workload=Applies to typeof(string)\n| extend Level=tostring(Plan[Workload])\n| extend State=iff(isempty(Level) and Workload != 'DevOps','No plan','Plan enabled')\n| extend Level=iff(isempty(Level),iff(Workload in ('CSPM','DevOps'),'Foundational','Off'),Level)\n| project Cloud, Environment, Identifier, EnvironmentId, Workload, Level, State\n| project EnvKey=tolower(EnvironmentId), Cloud, Environment, Identifier, Workload, Level, State)\n| union (securityresources\n| where type in~ ('microsoft.security/pricings','microsoft.security/assessments','microsoft.security/securityconnectors/devops/githubowners/repos','microsoft.security/securityconnectors/devops/azuredevopsorgs/projects/repos')\n| extend RD=properties.resourceDetails\n| extend Fact=case(type =~ 'microsoft.security/pricings' and name in~ ('VirtualMachines','Containers','StorageAccounts','SqlServers','SqlServerVirtualMachines','OpenSourceRelationalDatabases','CosmosDbs','AppServices','KeyVaults','Arm','Api','AI','CloudPosture'),iff(tolower(id) matches regex '^/subscriptions/[^/]+/providers/microsoft.security/pricings/[^/]+$','plan','exception'),type =~ 'microsoft.security/assessments' and tostring(RD.Source) in~ ('AWS','GCP'),'asset',type =~ 'microsoft.security/pricings' or type =~ 'microsoft.security/assessments','','repo')\n| where isnotempty(Fact)\n| extend AssetType=extract('[^/]+$',0,tolower(tostring(RD.ResourceType))), Tier=tostring(properties.pricingTier)\n| extend Workload=case(Fact in ('plan','exception'),case(name =~ 'VirtualMachines','Servers',name =~ 'Containers','Containers',name =~ 'StorageAccounts','Storage',name =~ 'SqlServers','SQL',name =~ 'SqlServerVirtualMachines','SQL on machines',name =~ 'OpenSourceRelationalDatabases','Open-source DBs',name =~ 'CosmosDbs','Cosmos DB',name =~ 'AppServices','App Service',name =~ 'KeyVaults','Key Vault',name =~ 'Arm','Resource Manager',name =~ 'Api','APIs',name =~ 'AI','AI',name =~ 'CloudPosture','CSPM',''),Fact == 'repo','DevOps',case(AssetType in ('ec2instance','computeinstances'),'Servers',\n    AssetType matches regex '^(ekscluster|ecrrepository|gke.*cluster.*|containerclusters?|artifactregistryrepositor.*|containerregistry.*)$','Containers',\n    AssetType matches regex '^(rds(db)?-?(instance|cluster)|cloudsql.*instances?)$','Open-source DBs',\n    ''))\n| where isnotempty(Workload)\n| extend EnvKey=iff(Fact in ('plan','exception'),subscriptionId,tolower(extract('(?i)^(.*?/securityconnectors/[^/]+)',1,iff(Fact == 'asset',tostring(RD.Id),id))))\n| summarize PlanTier=take_anyif(Tier,Fact == 'plan'), PlanSub=take_anyif(tostring(properties.subPlan),Fact == 'plan'), Coverage=take_anyif(tostring(properties.resourcesCoverageStatus),Fact == 'plan'), Excluded=countif(Fact == 'exception' and Tier =~ 'Free'), Included=countif(Fact == 'exception' and Tier =~ 'Standard'), Assets=dcountif(tostring(RD.Id),Fact == 'asset'), Repos=countif(Fact == 'repo'), Scanned=countif(Fact == 'repo' and tostring(properties.onboardingState) =~ 'onboarded' and tobool(properties.isAgentlessScanningEnabled)), IsAzure=countif(Fact in ('plan','exception')) by EnvKey, Workload)\n| summarize Cloud=take_anyif(Cloud,isnotempty(Cloud)), Environment=take_anyif(Environment,isnotempty(Environment)), Identifier=take_anyif(Identifier,isnotempty(Identifier)), Level=take_anyif(Level,isnotempty(Level)), State=take_anyif(State,isnotempty(State)), Resources=max(Resources), PlanTier=take_anyif(PlanTier,isnotempty(PlanTier)), PlanSub=take_anyif(PlanSub,isnotempty(PlanSub)), Coverage=take_anyif(Coverage,isnotempty(Coverage)), Excluded=max(Excluded), Included=max(Included), Assets=max(Assets), Repos=max(Repos), Scanned=max(Scanned), IsAzure=max(IsAzure) by EnvKey, Workload\n| join kind=leftouter (resourcecontainers\n    | where type =~ 'microsoft.resources/subscriptions'\n    | project subscriptionId, SubscriptionName=name) on $left.EnvKey == $right.subscriptionId\n| extend Cloud=case(isnotempty(Cloud),Cloud,IsAzure > 0,'Azure','')\n| where isnotempty(Cloud)\n| extend IsAzure=Cloud =~ 'Azure', Environment=coalesce(Environment,SubscriptionName,EnvKey), Identifier=coalesce(Identifier,EnvKey)\n| extend State=iff(IsAzure,case(PlanTier =~ 'Free','No plan',Coverage in~ ('PartiallyCovered','NotCovered'),'Partial coverage',isnotempty(PlanTier),'Plan enabled','Plan not published'),State)\n| extend Level=iff(IsAzure,case(isempty(PlanTier),'n/a',PlanTier =~ 'Free',iff(Workload == 'CSPM','Foundational','Off'),Workload == 'Storage' and PlanSub =~ 'DefenderForStorageV2','V2',Workload == 'Storage' and isnotempty(PlanSub),'Classic',Workload in ('Servers','APIs') and isnotempty(PlanSub),PlanSub,'On'),Level)\n| extend Countable=not(Workload in ('Resource Manager','CSPM') or Cloud in~ ('Docker Hub','JFrog','GitLab'))\n| extend Total=case(not(Countable),long(null),Workload == 'DevOps',coalesce(Repos,tolong(0)),IsAzure,coalesce(Resources,tolong(0)),coalesce(Assets,tolong(0)))\n| extend Prot=case(isnull(Total),long(null),Workload == 'DevOps',coalesce(Scanned,tolong(0)),IsAzure and State == 'Plan not published',tolong(0),IsAzure and PlanTier =~ 'Free',min_of(coalesce(Included,tolong(0)),Total),IsAzure,Total - min_of(coalesce(Excluded,tolong(0)),Total),State == 'No plan',tolong(0),Total)\n| extend NoData=iff(IsAzure and State == 'Plan not published',Total,tolong(0))\n| extend Unprot=iff(isnull(Total),long(null),Total - Prot - NoData)\n| extend State=case(Total == 0,'No resources',State == 'Plan enabled' and Unprot > 0,'Partial coverage',State == 'No plan' and Prot > 0,'Partial coverage',State)\n| extend Icon=case(State == 'Plan enabled','✅',State == 'Partial coverage','⚠️',State == 'No plan','❌',State == 'No resources','➖','❔')\n| extend Cell=case(isnull(Total),strcat(Icon,' ',Level,iff(Workload in ('Resource Manager','CSPM'),'',' · n/a')),State == 'Plan not published',strcat(Icon,' ',tostring(Total),' · n/a'),State == 'No resources',strcat(Icon,' 0 · ',Level),strcat(Icon,' ',tostring(Prot),'/',tostring(Total),' · ',Level))\n| extend SortOrder=case(Workload == 'Servers',1,Workload == 'Containers',2,Workload == 'Storage',3,Workload == 'SQL',4,Workload == 'SQL on machines',5,Workload == 'Open-source DBs',6,Workload == 'Cosmos DB',7,Workload == 'App Service',8,Workload == 'Key Vault',9,Workload == 'Resource Manager',10,Workload == 'APIs',11,Workload == 'AI',12,Workload == 'CSPM',13,Workload == 'DevOps',14,99)\n| project Cloud, Environment, Identifier, EnvKey, Workload, Level, State, Icon, Cell, Total, Prot, Unprot, NoData, Excluded, SortOrder\n| summarize Protected=coalesce(sum(Prot),tolong(0)), Unprotected=coalesce(sum(Unprot),tolong(0)), PlanNotPublished=coalesce(sum(NoData),tolong(0))\n| extend States=pack_array(pack('State','Protected','Resources',Protected),pack('State','Unprotected','Resources',Unprotected),pack('State','Plan not published','Resources',PlanNotPublished))\n| mv-expand States\n| project State=tostring(States.State), Resources=tolong(States.Resources)\n| where State != 'Plan not published' or Resources > 0",
+        "size": 0,
+        "queryType": 1,
+        "resourceType": "microsoft.resourcegraph/resources",
+        "crossComponentResources": [
+          "{Subscriptions}"
+        ],
+        "visualization": "piechart",
+        "noDataMessage": "No records for the current scope. Check permissions and the selected subscriptions; this does not mean you are protected.",
+        "chartSettings": {
+          "showLegend": true,
+          "seriesLabelSettings": [
+            {
+              "seriesName": "Protected",
+              "color": "green"
+            },
+            {
+              "seriesName": "Unprotected",
+              "color": "redBright"
+            },
+            {
+              "seriesName": "Plan not published",
+              "color": "gray"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 3,
+      "name": "by-workload",
+      "customWidth": "65",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "Protected and unprotected resources per workload",
+        "query": "resources\n| extend t=tolower(type), k=tolower(tostring(kind))\n| extend Workload=case(\n    t in ('microsoft.compute/virtualmachines','microsoft.compute/virtualmachinescalesets','microsoft.hybridcompute/machines') and tostring(bag_keys(tags)) !contains 'aks-managed-','Servers',\n    t in ('microsoft.containerservice/managedclusters','microsoft.kubernetes/connectedclusters','microsoft.containerregistry/registries'),'Containers',\n    t == 'microsoft.storage/storageaccounts','Storage',\n    t in ('microsoft.sql/servers','microsoft.sql/managedinstances'),'SQL',\n    t == 'microsoft.sqlvirtualmachine/sqlvirtualmachines','SQL on machines',\n    t in ('microsoft.dbforpostgresql/servers','microsoft.dbforpostgresql/flexibleservers','microsoft.dbformysql/servers','microsoft.dbformysql/flexibleservers','microsoft.dbformariadb/servers'),'Open-source DBs',\n    t == 'microsoft.documentdb/databaseaccounts','Cosmos DB',\n    t == 'microsoft.web/sites' and k !contains 'functionapp' and k !contains 'workflowapp','App Service',\n    t == 'microsoft.keyvault/vaults','Key Vault',\n    t == 'microsoft.apimanagement/service','APIs',\n    t == 'microsoft.cognitiveservices/accounts' and k in ('openai','aiservices'),'AI',\n    '')\n| where isnotempty(Workload)\n| summarize Resources=count() by EnvKey=subscriptionId, Workload\n| extend Cloud='Azure'\n| union (resources\n| where type =~ 'microsoft.security/securityconnectors'\n| extend Env=tostring(properties.environmentName), Account=tostring(properties.hierarchyIdentifier)\n| extend Offerings=iff(array_length(properties.offerings) > 0,properties.offerings,dynamic([{}]))\n| mv-expand Offering=Offerings\n| extend OT=tostring(Offering.offeringType)\n| extend Workload=case(OT startswith 'DefenderForServers','Servers',OT startswith 'DefenderForContainers','Containers',OT startswith 'DefenderForDatabases','Open-source DBs',OT startswith 'DefenderForDevOps','DevOps',OT startswith 'DefenderCspm','CSPM','other')\n| extend Level=iff(Workload == 'Servers' and isnotempty(tostring(Offering.subPlan)),tostring(Offering.subPlan),'On')\n| summarize Plan=make_bag(pack(Workload,Level)) by EnvironmentId=id, Environment=name, Identifier=Account, Env\n| extend Cloud=case(Env =~ 'AWS','AWS',Env =~ 'GCP','GCP',Env =~ 'Github','GitHub',Env =~ 'AzureDevOps','Azure DevOps',Env =~ 'GitLab','GitLab',Env =~ 'DockerHub','Docker Hub',Env =~ 'JFrog','JFrog',Env)\n| extend Applies=case(Env in~ ('AWS','GCP'),dynamic(['Servers','Containers','Open-source DBs','CSPM']),Env in~ ('DockerHub','JFrog'),dynamic(['Containers','CSPM']),Env in~ ('Github','AzureDevOps','GitLab'),dynamic(['DevOps']),dynamic(['CSPM']))\n| mv-expand Workload=Applies to typeof(string)\n| extend Level=tostring(Plan[Workload])\n| extend State=iff(isempty(Level) and Workload != 'DevOps','No plan','Plan enabled')\n| extend Level=iff(isempty(Level),iff(Workload in ('CSPM','DevOps'),'Foundational','Off'),Level)\n| project Cloud, Environment, Identifier, EnvironmentId, Workload, Level, State\n| project EnvKey=tolower(EnvironmentId), Cloud, Environment, Identifier, Workload, Level, State)\n| union (securityresources\n| where type in~ ('microsoft.security/pricings','microsoft.security/assessments','microsoft.security/securityconnectors/devops/githubowners/repos','microsoft.security/securityconnectors/devops/azuredevopsorgs/projects/repos')\n| extend RD=properties.resourceDetails\n| extend Fact=case(type =~ 'microsoft.security/pricings' and name in~ ('VirtualMachines','Containers','StorageAccounts','SqlServers','SqlServerVirtualMachines','OpenSourceRelationalDatabases','CosmosDbs','AppServices','KeyVaults','Arm','Api','AI','CloudPosture'),iff(tolower(id) matches regex '^/subscriptions/[^/]+/providers/microsoft.security/pricings/[^/]+$','plan','exception'),type =~ 'microsoft.security/assessments' and tostring(RD.Source) in~ ('AWS','GCP'),'asset',type =~ 'microsoft.security/pricings' or type =~ 'microsoft.security/assessments','','repo')\n| where isnotempty(Fact)\n| extend AssetType=extract('[^/]+$',0,tolower(tostring(RD.ResourceType))), Tier=tostring(properties.pricingTier)\n| extend Workload=case(Fact in ('plan','exception'),case(name =~ 'VirtualMachines','Servers',name =~ 'Containers','Containers',name =~ 'StorageAccounts','Storage',name =~ 'SqlServers','SQL',name =~ 'SqlServerVirtualMachines','SQL on machines',name =~ 'OpenSourceRelationalDatabases','Open-source DBs',name =~ 'CosmosDbs','Cosmos DB',name =~ 'AppServices','App Service',name =~ 'KeyVaults','Key Vault',name =~ 'Arm','Resource Manager',name =~ 'Api','APIs',name =~ 'AI','AI',name =~ 'CloudPosture','CSPM',''),Fact == 'repo','DevOps',case(AssetType in ('ec2instance','computeinstances'),'Servers',\n    AssetType matches regex '^(ekscluster|ecrrepository|gke.*cluster.*|containerclusters?|artifactregistryrepositor.*|containerregistry.*)$','Containers',\n    AssetType matches regex '^(rds(db)?-?(instance|cluster)|cloudsql.*instances?)$','Open-source DBs',\n    ''))\n| where isnotempty(Workload)\n| extend EnvKey=iff(Fact in ('plan','exception'),subscriptionId,tolower(extract('(?i)^(.*?/securityconnectors/[^/]+)',1,iff(Fact == 'asset',tostring(RD.Id),id))))\n| summarize PlanTier=take_anyif(Tier,Fact == 'plan'), PlanSub=take_anyif(tostring(properties.subPlan),Fact == 'plan'), Coverage=take_anyif(tostring(properties.resourcesCoverageStatus),Fact == 'plan'), Excluded=countif(Fact == 'exception' and Tier =~ 'Free'), Included=countif(Fact == 'exception' and Tier =~ 'Standard'), Assets=dcountif(tostring(RD.Id),Fact == 'asset'), Repos=countif(Fact == 'repo'), Scanned=countif(Fact == 'repo' and tostring(properties.onboardingState) =~ 'onboarded' and tobool(properties.isAgentlessScanningEnabled)), IsAzure=countif(Fact in ('plan','exception')) by EnvKey, Workload)\n| summarize Cloud=take_anyif(Cloud,isnotempty(Cloud)), Environment=take_anyif(Environment,isnotempty(Environment)), Identifier=take_anyif(Identifier,isnotempty(Identifier)), Level=take_anyif(Level,isnotempty(Level)), State=take_anyif(State,isnotempty(State)), Resources=max(Resources), PlanTier=take_anyif(PlanTier,isnotempty(PlanTier)), PlanSub=take_anyif(PlanSub,isnotempty(PlanSub)), Coverage=take_anyif(Coverage,isnotempty(Coverage)), Excluded=max(Excluded), Included=max(Included), Assets=max(Assets), Repos=max(Repos), Scanned=max(Scanned), IsAzure=max(IsAzure) by EnvKey, Workload\n| join kind=leftouter (resourcecontainers\n    | where type =~ 'microsoft.resources/subscriptions'\n    | project subscriptionId, SubscriptionName=name) on $left.EnvKey == $right.subscriptionId\n| extend Cloud=case(isnotempty(Cloud),Cloud,IsAzure > 0,'Azure','')\n| where isnotempty(Cloud)\n| extend IsAzure=Cloud =~ 'Azure', Environment=coalesce(Environment,SubscriptionName,EnvKey), Identifier=coalesce(Identifier,EnvKey)\n| extend State=iff(IsAzure,case(PlanTier =~ 'Free','No plan',Coverage in~ ('PartiallyCovered','NotCovered'),'Partial coverage',isnotempty(PlanTier),'Plan enabled','Plan not published'),State)\n| extend Level=iff(IsAzure,case(isempty(PlanTier),'n/a',PlanTier =~ 'Free',iff(Workload == 'CSPM','Foundational','Off'),Workload == 'Storage' and PlanSub =~ 'DefenderForStorageV2','V2',Workload == 'Storage' and isnotempty(PlanSub),'Classic',Workload in ('Servers','APIs') and isnotempty(PlanSub),PlanSub,'On'),Level)\n| extend Countable=not(Workload in ('Resource Manager','CSPM') or Cloud in~ ('Docker Hub','JFrog','GitLab'))\n| extend Total=case(not(Countable),long(null),Workload == 'DevOps',coalesce(Repos,tolong(0)),IsAzure,coalesce(Resources,tolong(0)),coalesce(Assets,tolong(0)))\n| extend Prot=case(isnull(Total),long(null),Workload == 'DevOps',coalesce(Scanned,tolong(0)),IsAzure and State == 'Plan not published',tolong(0),IsAzure and PlanTier =~ 'Free',min_of(coalesce(Included,tolong(0)),Total),IsAzure,Total - min_of(coalesce(Excluded,tolong(0)),Total),State == 'No plan',tolong(0),Total)\n| extend NoData=iff(IsAzure and State == 'Plan not published',Total,tolong(0))\n| extend Unprot=iff(isnull(Total),long(null),Total - Prot - NoData)\n| extend State=case(Total == 0,'No resources',State == 'Plan enabled' and Unprot > 0,'Partial coverage',State == 'No plan' and Prot > 0,'Partial coverage',State)\n| extend Icon=case(State == 'Plan enabled','✅',State == 'Partial coverage','⚠️',State == 'No plan','❌',State == 'No resources','➖','❔')\n| extend Cell=case(isnull(Total),strcat(Icon,' ',Level,iff(Workload in ('Resource Manager','CSPM'),'',' · n/a')),State == 'Plan not published',strcat(Icon,' ',tostring(Total),' · n/a'),State == 'No resources',strcat(Icon,' 0 · ',Level),strcat(Icon,' ',tostring(Prot),'/',tostring(Total),' · ',Level))\n| extend SortOrder=case(Workload == 'Servers',1,Workload == 'Containers',2,Workload == 'Storage',3,Workload == 'SQL',4,Workload == 'SQL on machines',5,Workload == 'Open-source DBs',6,Workload == 'Cosmos DB',7,Workload == 'App Service',8,Workload == 'Key Vault',9,Workload == 'Resource Manager',10,Workload == 'APIs',11,Workload == 'AI',12,Workload == 'CSPM',13,Workload == 'DevOps',14,99)\n| project Cloud, Environment, Identifier, EnvKey, Workload, Level, State, Icon, Cell, Total, Prot, Unprot, NoData, Excluded, SortOrder\n| where isnotnull(Total)\n| summarize Protected=sum(Prot), Unprotected=sum(Unprot), PlanNotPublished=sum(NoData) by Workload, SortOrder\n| where Protected + Unprotected + PlanNotPublished > 0\n| extend Workload=iff(Workload == 'DevOps','DevOps (repos)',Workload)\n| order by SortOrder asc\n| project Workload, Protected, Unprotected, PlanNotPublished",
+        "size": 0,
+        "queryType": 1,
+        "resourceType": "microsoft.resourcegraph/resources",
+        "crossComponentResources": [
+          "{Subscriptions}"
+        ],
+        "visualization": "barchart",
+        "noDataMessage": "No records for the current scope. Check permissions and the selected subscriptions; this does not mean you are protected.",
+        "chartSettings": {
+          "xAxis": "Workload",
+          "yAxis": [
+            "Protected",
+            "Unprotected",
+            "PlanNotPublished"
+          ],
+          "showLegend": true,
+          "seriesLabelSettings": [
+            {
+              "seriesName": "Protected",
+              "label": "Protected",
+              "color": "green"
+            },
+            {
+              "seriesName": "Unprotected",
+              "label": "Unprotected",
+              "color": "redBright"
+            },
+            {
+              "seriesName": "PlanNotPublished",
+              "label": "Plan not published",
+              "color": "gray"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 3,
+      "name": "by-cloud",
+      "customWidth": "35",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "Resources per cloud or platform",
+        "query": "resources\n| extend t=tolower(type), k=tolower(tostring(kind))\n| extend Workload=case(\n    t in ('microsoft.compute/virtualmachines','microsoft.compute/virtualmachinescalesets','microsoft.hybridcompute/machines') and tostring(bag_keys(tags)) !contains 'aks-managed-','Servers',\n    t in ('microsoft.containerservice/managedclusters','microsoft.kubernetes/connectedclusters','microsoft.containerregistry/registries'),'Containers',\n    t == 'microsoft.storage/storageaccounts','Storage',\n    t in ('microsoft.sql/servers','microsoft.sql/managedinstances'),'SQL',\n    t == 'microsoft.sqlvirtualmachine/sqlvirtualmachines','SQL on machines',\n    t in ('microsoft.dbforpostgresql/servers','microsoft.dbforpostgresql/flexibleservers','microsoft.dbformysql/servers','microsoft.dbformysql/flexibleservers','microsoft.dbformariadb/servers'),'Open-source DBs',\n    t == 'microsoft.documentdb/databaseaccounts','Cosmos DB',\n    t == 'microsoft.web/sites' and k !contains 'functionapp' and k !contains 'workflowapp','App Service',\n    t == 'microsoft.keyvault/vaults','Key Vault',\n    t == 'microsoft.apimanagement/service','APIs',\n    t == 'microsoft.cognitiveservices/accounts' and k in ('openai','aiservices'),'AI',\n    '')\n| where isnotempty(Workload)\n| summarize Resources=count() by EnvKey=subscriptionId, Workload\n| extend Cloud='Azure'\n| union (resources\n| where type =~ 'microsoft.security/securityconnectors'\n| extend Env=tostring(properties.environmentName), Account=tostring(properties.hierarchyIdentifier)\n| extend Offerings=iff(array_length(properties.offerings) > 0,properties.offerings,dynamic([{}]))\n| mv-expand Offering=Offerings\n| extend OT=tostring(Offering.offeringType)\n| extend Workload=case(OT startswith 'DefenderForServers','Servers',OT startswith 'DefenderForContainers','Containers',OT startswith 'DefenderForDatabases','Open-source DBs',OT startswith 'DefenderForDevOps','DevOps',OT startswith 'DefenderCspm','CSPM','other')\n| extend Level=iff(Workload == 'Servers' and isnotempty(tostring(Offering.subPlan)),tostring(Offering.subPlan),'On')\n| summarize Plan=make_bag(pack(Workload,Level)) by EnvironmentId=id, Environment=name, Identifier=Account, Env\n| extend Cloud=case(Env =~ 'AWS','AWS',Env =~ 'GCP','GCP',Env =~ 'Github','GitHub',Env =~ 'AzureDevOps','Azure DevOps',Env =~ 'GitLab','GitLab',Env =~ 'DockerHub','Docker Hub',Env =~ 'JFrog','JFrog',Env)\n| extend Applies=case(Env in~ ('AWS','GCP'),dynamic(['Servers','Containers','Open-source DBs','CSPM']),Env in~ ('DockerHub','JFrog'),dynamic(['Containers','CSPM']),Env in~ ('Github','AzureDevOps','GitLab'),dynamic(['DevOps']),dynamic(['CSPM']))\n| mv-expand Workload=Applies to typeof(string)\n| extend Level=tostring(Plan[Workload])\n| extend State=iff(isempty(Level) and Workload != 'DevOps','No plan','Plan enabled')\n| extend Level=iff(isempty(Level),iff(Workload in ('CSPM','DevOps'),'Foundational','Off'),Level)\n| project Cloud, Environment, Identifier, EnvironmentId, Workload, Level, State\n| project EnvKey=tolower(EnvironmentId), Cloud, Environment, Identifier, Workload, Level, State)\n| union (securityresources\n| where type in~ ('microsoft.security/pricings','microsoft.security/assessments','microsoft.security/securityconnectors/devops/githubowners/repos','microsoft.security/securityconnectors/devops/azuredevopsorgs/projects/repos')\n| extend RD=properties.resourceDetails\n| extend Fact=case(type =~ 'microsoft.security/pricings' and name in~ ('VirtualMachines','Containers','StorageAccounts','SqlServers','SqlServerVirtualMachines','OpenSourceRelationalDatabases','CosmosDbs','AppServices','KeyVaults','Arm','Api','AI','CloudPosture'),iff(tolower(id) matches regex '^/subscriptions/[^/]+/providers/microsoft.security/pricings/[^/]+$','plan','exception'),type =~ 'microsoft.security/assessments' and tostring(RD.Source) in~ ('AWS','GCP'),'asset',type =~ 'microsoft.security/pricings' or type =~ 'microsoft.security/assessments','','repo')\n| where isnotempty(Fact)\n| extend AssetType=extract('[^/]+$',0,tolower(tostring(RD.ResourceType))), Tier=tostring(properties.pricingTier)\n| extend Workload=case(Fact in ('plan','exception'),case(name =~ 'VirtualMachines','Servers',name =~ 'Containers','Containers',name =~ 'StorageAccounts','Storage',name =~ 'SqlServers','SQL',name =~ 'SqlServerVirtualMachines','SQL on machines',name =~ 'OpenSourceRelationalDatabases','Open-source DBs',name =~ 'CosmosDbs','Cosmos DB',name =~ 'AppServices','App Service',name =~ 'KeyVaults','Key Vault',name =~ 'Arm','Resource Manager',name =~ 'Api','APIs',name =~ 'AI','AI',name =~ 'CloudPosture','CSPM',''),Fact == 'repo','DevOps',case(AssetType in ('ec2instance','computeinstances'),'Servers',\n    AssetType matches regex '^(ekscluster|ecrrepository|gke.*cluster.*|containerclusters?|artifactregistryrepositor.*|containerregistry.*)$','Containers',\n    AssetType matches regex '^(rds(db)?-?(instance|cluster)|cloudsql.*instances?)$','Open-source DBs',\n    ''))\n| where isnotempty(Workload)\n| extend EnvKey=iff(Fact in ('plan','exception'),subscriptionId,tolower(extract('(?i)^(.*?/securityconnectors/[^/]+)',1,iff(Fact == 'asset',tostring(RD.Id),id))))\n| summarize PlanTier=take_anyif(Tier,Fact == 'plan'), PlanSub=take_anyif(tostring(properties.subPlan),Fact == 'plan'), Coverage=take_anyif(tostring(properties.resourcesCoverageStatus),Fact == 'plan'), Excluded=countif(Fact == 'exception' and Tier =~ 'Free'), Included=countif(Fact == 'exception' and Tier =~ 'Standard'), Assets=dcountif(tostring(RD.Id),Fact == 'asset'), Repos=countif(Fact == 'repo'), Scanned=countif(Fact == 'repo' and tostring(properties.onboardingState) =~ 'onboarded' and tobool(properties.isAgentlessScanningEnabled)), IsAzure=countif(Fact in ('plan','exception')) by EnvKey, Workload)\n| summarize Cloud=take_anyif(Cloud,isnotempty(Cloud)), Environment=take_anyif(Environment,isnotempty(Environment)), Identifier=take_anyif(Identifier,isnotempty(Identifier)), Level=take_anyif(Level,isnotempty(Level)), State=take_anyif(State,isnotempty(State)), Resources=max(Resources), PlanTier=take_anyif(PlanTier,isnotempty(PlanTier)), PlanSub=take_anyif(PlanSub,isnotempty(PlanSub)), Coverage=take_anyif(Coverage,isnotempty(Coverage)), Excluded=max(Excluded), Included=max(Included), Assets=max(Assets), Repos=max(Repos), Scanned=max(Scanned), IsAzure=max(IsAzure) by EnvKey, Workload\n| join kind=leftouter (resourcecontainers\n    | where type =~ 'microsoft.resources/subscriptions'\n    | project subscriptionId, SubscriptionName=name) on $left.EnvKey == $right.subscriptionId\n| extend Cloud=case(isnotempty(Cloud),Cloud,IsAzure > 0,'Azure','')\n| where isnotempty(Cloud)\n| extend IsAzure=Cloud =~ 'Azure', Environment=coalesce(Environment,SubscriptionName,EnvKey), Identifier=coalesce(Identifier,EnvKey)\n| extend State=iff(IsAzure,case(PlanTier =~ 'Free','No plan',Coverage in~ ('PartiallyCovered','NotCovered'),'Partial coverage',isnotempty(PlanTier),'Plan enabled','Plan not published'),State)\n| extend Level=iff(IsAzure,case(isempty(PlanTier),'n/a',PlanTier =~ 'Free',iff(Workload == 'CSPM','Foundational','Off'),Workload == 'Storage' and PlanSub =~ 'DefenderForStorageV2','V2',Workload == 'Storage' and isnotempty(PlanSub),'Classic',Workload in ('Servers','APIs') and isnotempty(PlanSub),PlanSub,'On'),Level)\n| extend Countable=not(Workload in ('Resource Manager','CSPM') or Cloud in~ ('Docker Hub','JFrog','GitLab'))\n| extend Total=case(not(Countable),long(null),Workload == 'DevOps',coalesce(Repos,tolong(0)),IsAzure,coalesce(Resources,tolong(0)),coalesce(Assets,tolong(0)))\n| extend Prot=case(isnull(Total),long(null),Workload == 'DevOps',coalesce(Scanned,tolong(0)),IsAzure and State == 'Plan not published',tolong(0),IsAzure and PlanTier =~ 'Free',min_of(coalesce(Included,tolong(0)),Total),IsAzure,Total - min_of(coalesce(Excluded,tolong(0)),Total),State == 'No plan',tolong(0),Total)\n| extend NoData=iff(IsAzure and State == 'Plan not published',Total,tolong(0))\n| extend Unprot=iff(isnull(Total),long(null),Total - Prot - NoData)\n| extend State=case(Total == 0,'No resources',State == 'Plan enabled' and Unprot > 0,'Partial coverage',State == 'No plan' and Prot > 0,'Partial coverage',State)\n| extend Icon=case(State == 'Plan enabled','✅',State == 'Partial coverage','⚠️',State == 'No plan','❌',State == 'No resources','➖','❔')\n| extend Cell=case(isnull(Total),strcat(Icon,' ',Level,iff(Workload in ('Resource Manager','CSPM'),'',' · n/a')),State == 'Plan not published',strcat(Icon,' ',tostring(Total),' · n/a'),State == 'No resources',strcat(Icon,' 0 · ',Level),strcat(Icon,' ',tostring(Prot),'/',tostring(Total),' · ',Level))\n| extend SortOrder=case(Workload == 'Servers',1,Workload == 'Containers',2,Workload == 'Storage',3,Workload == 'SQL',4,Workload == 'SQL on machines',5,Workload == 'Open-source DBs',6,Workload == 'Cosmos DB',7,Workload == 'App Service',8,Workload == 'Key Vault',9,Workload == 'Resource Manager',10,Workload == 'APIs',11,Workload == 'AI',12,Workload == 'CSPM',13,Workload == 'DevOps',14,99)\n| project Cloud, Environment, Identifier, EnvKey, Workload, Level, State, Icon, Cell, Total, Prot, Unprot, NoData, Excluded, SortOrder\n| where isnotnull(Total)\n| summarize Protected=sum(Prot), Unprotected=sum(Unprot), PlanNotPublished=sum(NoData) by Cloud\n| extend SortOrder=case(Cloud =~ 'Azure',0,Cloud =~ 'AWS',1,Cloud =~ 'GCP',2,3)\n| order by SortOrder asc, Cloud asc\n| project Cloud, Protected, Unprotected, PlanNotPublished",
+        "size": 0,
+        "queryType": 1,
+        "resourceType": "microsoft.resourcegraph/resources",
+        "crossComponentResources": [
+          "{Subscriptions}"
+        ],
+        "visualization": "barchart",
+        "noDataMessage": "No records for the current scope. Check permissions and the selected subscriptions; this does not mean you are protected.",
+        "chartSettings": {
+          "xAxis": "Cloud",
+          "yAxis": [
+            "Protected",
+            "Unprotected",
+            "PlanNotPublished"
+          ],
+          "showLegend": true,
+          "seriesLabelSettings": [
+            {
+              "seriesName": "Protected",
+              "label": "Protected",
+              "color": "green"
+            },
+            {
+              "seriesName": "Unprotected",
+              "label": "Unprotected",
+              "color": "redBright"
+            },
+            {
+              "seriesName": "PlanNotPublished",
+              "label": "Plan not published",
+              "color": "gray"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 3,
+      "name": "by-environment",
+      "customWidth": "65",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "Resources per subscription or connector",
+        "query": "resources\n| extend t=tolower(type), k=tolower(tostring(kind))\n| extend Workload=case(\n    t in ('microsoft.compute/virtualmachines','microsoft.compute/virtualmachinescalesets','microsoft.hybridcompute/machines') and tostring(bag_keys(tags)) !contains 'aks-managed-','Servers',\n    t in ('microsoft.containerservice/managedclusters','microsoft.kubernetes/connectedclusters','microsoft.containerregistry/registries'),'Containers',\n    t == 'microsoft.storage/storageaccounts','Storage',\n    t in ('microsoft.sql/servers','microsoft.sql/managedinstances'),'SQL',\n    t == 'microsoft.sqlvirtualmachine/sqlvirtualmachines','SQL on machines',\n    t in ('microsoft.dbforpostgresql/servers','microsoft.dbforpostgresql/flexibleservers','microsoft.dbformysql/servers','microsoft.dbformysql/flexibleservers','microsoft.dbformariadb/servers'),'Open-source DBs',\n    t == 'microsoft.documentdb/databaseaccounts','Cosmos DB',\n    t == 'microsoft.web/sites' and k !contains 'functionapp' and k !contains 'workflowapp','App Service',\n    t == 'microsoft.keyvault/vaults','Key Vault',\n    t == 'microsoft.apimanagement/service','APIs',\n    t == 'microsoft.cognitiveservices/accounts' and k in ('openai','aiservices'),'AI',\n    '')\n| where isnotempty(Workload)\n| summarize Resources=count() by EnvKey=subscriptionId, Workload\n| extend Cloud='Azure'\n| union (resources\n| where type =~ 'microsoft.security/securityconnectors'\n| extend Env=tostring(properties.environmentName), Account=tostring(properties.hierarchyIdentifier)\n| extend Offerings=iff(array_length(properties.offerings) > 0,properties.offerings,dynamic([{}]))\n| mv-expand Offering=Offerings\n| extend OT=tostring(Offering.offeringType)\n| extend Workload=case(OT startswith 'DefenderForServers','Servers',OT startswith 'DefenderForContainers','Containers',OT startswith 'DefenderForDatabases','Open-source DBs',OT startswith 'DefenderForDevOps','DevOps',OT startswith 'DefenderCspm','CSPM','other')\n| extend Level=iff(Workload == 'Servers' and isnotempty(tostring(Offering.subPlan)),tostring(Offering.subPlan),'On')\n| summarize Plan=make_bag(pack(Workload,Level)) by EnvironmentId=id, Environment=name, Identifier=Account, Env\n| extend Cloud=case(Env =~ 'AWS','AWS',Env =~ 'GCP','GCP',Env =~ 'Github','GitHub',Env =~ 'AzureDevOps','Azure DevOps',Env =~ 'GitLab','GitLab',Env =~ 'DockerHub','Docker Hub',Env =~ 'JFrog','JFrog',Env)\n| extend Applies=case(Env in~ ('AWS','GCP'),dynamic(['Servers','Containers','Open-source DBs','CSPM']),Env in~ ('DockerHub','JFrog'),dynamic(['Containers','CSPM']),Env in~ ('Github','AzureDevOps','GitLab'),dynamic(['DevOps']),dynamic(['CSPM']))\n| mv-expand Workload=Applies to typeof(string)\n| extend Level=tostring(Plan[Workload])\n| extend State=iff(isempty(Level) and Workload != 'DevOps','No plan','Plan enabled')\n| extend Level=iff(isempty(Level),iff(Workload in ('CSPM','DevOps'),'Foundational','Off'),Level)\n| project Cloud, Environment, Identifier, EnvironmentId, Workload, Level, State\n| project EnvKey=tolower(EnvironmentId), Cloud, Environment, Identifier, Workload, Level, State)\n| union (securityresources\n| where type in~ ('microsoft.security/pricings','microsoft.security/assessments','microsoft.security/securityconnectors/devops/githubowners/repos','microsoft.security/securityconnectors/devops/azuredevopsorgs/projects/repos')\n| extend RD=properties.resourceDetails\n| extend Fact=case(type =~ 'microsoft.security/pricings' and name in~ ('VirtualMachines','Containers','StorageAccounts','SqlServers','SqlServerVirtualMachines','OpenSourceRelationalDatabases','CosmosDbs','AppServices','KeyVaults','Arm','Api','AI','CloudPosture'),iff(tolower(id) matches regex '^/subscriptions/[^/]+/providers/microsoft.security/pricings/[^/]+$','plan','exception'),type =~ 'microsoft.security/assessments' and tostring(RD.Source) in~ ('AWS','GCP'),'asset',type =~ 'microsoft.security/pricings' or type =~ 'microsoft.security/assessments','','repo')\n| where isnotempty(Fact)\n| extend AssetType=extract('[^/]+$',0,tolower(tostring(RD.ResourceType))), Tier=tostring(properties.pricingTier)\n| extend Workload=case(Fact in ('plan','exception'),case(name =~ 'VirtualMachines','Servers',name =~ 'Containers','Containers',name =~ 'StorageAccounts','Storage',name =~ 'SqlServers','SQL',name =~ 'SqlServerVirtualMachines','SQL on machines',name =~ 'OpenSourceRelationalDatabases','Open-source DBs',name =~ 'CosmosDbs','Cosmos DB',name =~ 'AppServices','App Service',name =~ 'KeyVaults','Key Vault',name =~ 'Arm','Resource Manager',name =~ 'Api','APIs',name =~ 'AI','AI',name =~ 'CloudPosture','CSPM',''),Fact == 'repo','DevOps',case(AssetType in ('ec2instance','computeinstances'),'Servers',\n    AssetType matches regex '^(ekscluster|ecrrepository|gke.*cluster.*|containerclusters?|artifactregistryrepositor.*|containerregistry.*)$','Containers',\n    AssetType matches regex '^(rds(db)?-?(instance|cluster)|cloudsql.*instances?)$','Open-source DBs',\n    ''))\n| where isnotempty(Workload)\n| extend EnvKey=iff(Fact in ('plan','exception'),subscriptionId,tolower(extract('(?i)^(.*?/securityconnectors/[^/]+)',1,iff(Fact == 'asset',tostring(RD.Id),id))))\n| summarize PlanTier=take_anyif(Tier,Fact == 'plan'), PlanSub=take_anyif(tostring(properties.subPlan),Fact == 'plan'), Coverage=take_anyif(tostring(properties.resourcesCoverageStatus),Fact == 'plan'), Excluded=countif(Fact == 'exception' and Tier =~ 'Free'), Included=countif(Fact == 'exception' and Tier =~ 'Standard'), Assets=dcountif(tostring(RD.Id),Fact == 'asset'), Repos=countif(Fact == 'repo'), Scanned=countif(Fact == 'repo' and tostring(properties.onboardingState) =~ 'onboarded' and tobool(properties.isAgentlessScanningEnabled)), IsAzure=countif(Fact in ('plan','exception')) by EnvKey, Workload)\n| summarize Cloud=take_anyif(Cloud,isnotempty(Cloud)), Environment=take_anyif(Environment,isnotempty(Environment)), Identifier=take_anyif(Identifier,isnotempty(Identifier)), Level=take_anyif(Level,isnotempty(Level)), State=take_anyif(State,isnotempty(State)), Resources=max(Resources), PlanTier=take_anyif(PlanTier,isnotempty(PlanTier)), PlanSub=take_anyif(PlanSub,isnotempty(PlanSub)), Coverage=take_anyif(Coverage,isnotempty(Coverage)), Excluded=max(Excluded), Included=max(Included), Assets=max(Assets), Repos=max(Repos), Scanned=max(Scanned), IsAzure=max(IsAzure) by EnvKey, Workload\n| join kind=leftouter (resourcecontainers\n    | where type =~ 'microsoft.resources/subscriptions'\n    | project subscriptionId, SubscriptionName=name) on $left.EnvKey == $right.subscriptionId\n| extend Cloud=case(isnotempty(Cloud),Cloud,IsAzure > 0,'Azure','')\n| where isnotempty(Cloud)\n| extend IsAzure=Cloud =~ 'Azure', Environment=coalesce(Environment,SubscriptionName,EnvKey), Identifier=coalesce(Identifier,EnvKey)\n| extend State=iff(IsAzure,case(PlanTier =~ 'Free','No plan',Coverage in~ ('PartiallyCovered','NotCovered'),'Partial coverage',isnotempty(PlanTier),'Plan enabled','Plan not published'),State)\n| extend Level=iff(IsAzure,case(isempty(PlanTier),'n/a',PlanTier =~ 'Free',iff(Workload == 'CSPM','Foundational','Off'),Workload == 'Storage' and PlanSub =~ 'DefenderForStorageV2','V2',Workload == 'Storage' and isnotempty(PlanSub),'Classic',Workload in ('Servers','APIs') and isnotempty(PlanSub),PlanSub,'On'),Level)\n| extend Countable=not(Workload in ('Resource Manager','CSPM') or Cloud in~ ('Docker Hub','JFrog','GitLab'))\n| extend Total=case(not(Countable),long(null),Workload == 'DevOps',coalesce(Repos,tolong(0)),IsAzure,coalesce(Resources,tolong(0)),coalesce(Assets,tolong(0)))\n| extend Prot=case(isnull(Total),long(null),Workload == 'DevOps',coalesce(Scanned,tolong(0)),IsAzure and State == 'Plan not published',tolong(0),IsAzure and PlanTier =~ 'Free',min_of(coalesce(Included,tolong(0)),Total),IsAzure,Total - min_of(coalesce(Excluded,tolong(0)),Total),State == 'No plan',tolong(0),Total)\n| extend NoData=iff(IsAzure and State == 'Plan not published',Total,tolong(0))\n| extend Unprot=iff(isnull(Total),long(null),Total - Prot - NoData)\n| extend State=case(Total == 0,'No resources',State == 'Plan enabled' and Unprot > 0,'Partial coverage',State == 'No plan' and Prot > 0,'Partial coverage',State)\n| extend Icon=case(State == 'Plan enabled','✅',State == 'Partial coverage','⚠️',State == 'No plan','❌',State == 'No resources','➖','❔')\n| extend Cell=case(isnull(Total),strcat(Icon,' ',Level,iff(Workload in ('Resource Manager','CSPM'),'',' · n/a')),State == 'Plan not published',strcat(Icon,' ',tostring(Total),' · n/a'),State == 'No resources',strcat(Icon,' 0 · ',Level),strcat(Icon,' ',tostring(Prot),'/',tostring(Total),' · ',Level))\n| extend SortOrder=case(Workload == 'Servers',1,Workload == 'Containers',2,Workload == 'Storage',3,Workload == 'SQL',4,Workload == 'SQL on machines',5,Workload == 'Open-source DBs',6,Workload == 'Cosmos DB',7,Workload == 'App Service',8,Workload == 'Key Vault',9,Workload == 'Resource Manager',10,Workload == 'APIs',11,Workload == 'AI',12,Workload == 'CSPM',13,Workload == 'DevOps',14,99)\n| project Cloud, Environment, Identifier, EnvKey, Workload, Level, State, Icon, Cell, Total, Prot, Unprot, NoData, Excluded, SortOrder\n| where isnotnull(Total)\n| summarize Protected=sum(Prot), Unprotected=sum(Unprot), PlanNotPublished=sum(NoData) by Cloud, Environment\n| where Protected + Unprotected + PlanNotPublished > 0\n| extend SortOrder=case(Cloud =~ 'Azure',0,Cloud =~ 'AWS',1,Cloud =~ 'GCP',2,3), Environment=strcat(Cloud,' · ',Environment)\n| order by Unprotected desc, SortOrder asc, Environment asc\n| project Environment, Protected, Unprotected, PlanNotPublished",
+        "size": 0,
+        "queryType": 1,
+        "resourceType": "microsoft.resourcegraph/resources",
+        "crossComponentResources": [
+          "{Subscriptions}"
+        ],
+        "visualization": "barchart",
+        "noDataMessage": "No records for the current scope. Check permissions and the selected subscriptions; this does not mean you are protected.",
+        "chartSettings": {
+          "xAxis": "Environment",
+          "yAxis": [
+            "Protected",
+            "Unprotected",
+            "PlanNotPublished"
+          ],
+          "showLegend": true,
+          "seriesLabelSettings": [
+            {
+              "seriesName": "Protected",
+              "label": "Protected",
+              "color": "green"
+            },
+            {
+              "seriesName": "Unprotected",
+              "label": "Unprotected",
+              "color": "redBright"
+            },
+            {
+              "seriesName": "PlanNotPublished",
+              "label": "Plan not published",
+              "color": "gray"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 3,
+      "name": "detail",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "Detail: resources per environment and workload",
+        "query": "resources\n| extend t=tolower(type), k=tolower(tostring(kind))\n| extend Workload=case(\n    t in ('microsoft.compute/virtualmachines','microsoft.compute/virtualmachinescalesets','microsoft.hybridcompute/machines') and tostring(bag_keys(tags)) !contains 'aks-managed-','Servers',\n    t in ('microsoft.containerservice/managedclusters','microsoft.kubernetes/connectedclusters','microsoft.containerregistry/registries'),'Containers',\n    t == 'microsoft.storage/storageaccounts','Storage',\n    t in ('microsoft.sql/servers','microsoft.sql/managedinstances'),'SQL',\n    t == 'microsoft.sqlvirtualmachine/sqlvirtualmachines','SQL on machines',\n    t in ('microsoft.dbforpostgresql/servers','microsoft.dbforpostgresql/flexibleservers','microsoft.dbformysql/servers','microsoft.dbformysql/flexibleservers','microsoft.dbformariadb/servers'),'Open-source DBs',\n    t == 'microsoft.documentdb/databaseaccounts','Cosmos DB',\n    t == 'microsoft.web/sites' and k !contains 'functionapp' and k !contains 'workflowapp','App Service',\n    t == 'microsoft.keyvault/vaults','Key Vault',\n    t == 'microsoft.apimanagement/service','APIs',\n    t == 'microsoft.cognitiveservices/accounts' and k in ('openai','aiservices'),'AI',\n    '')\n| where isnotempty(Workload)\n| summarize Resources=count() by EnvKey=subscriptionId, Workload\n| extend Cloud='Azure'\n| union (resources\n| where type =~ 'microsoft.security/securityconnectors'\n| extend Env=tostring(properties.environmentName), Account=tostring(properties.hierarchyIdentifier)\n| extend Offerings=iff(array_length(properties.offerings) > 0,properties.offerings,dynamic([{}]))\n| mv-expand Offering=Offerings\n| extend OT=tostring(Offering.offeringType)\n| extend Workload=case(OT startswith 'DefenderForServers','Servers',OT startswith 'DefenderForContainers','Containers',OT startswith 'DefenderForDatabases','Open-source DBs',OT startswith 'DefenderForDevOps','DevOps',OT startswith 'DefenderCspm','CSPM','other')\n| extend Level=iff(Workload == 'Servers' and isnotempty(tostring(Offering.subPlan)),tostring(Offering.subPlan),'On')\n| summarize Plan=make_bag(pack(Workload,Level)) by EnvironmentId=id, Environment=name, Identifier=Account, Env\n| extend Cloud=case(Env =~ 'AWS','AWS',Env =~ 'GCP','GCP',Env =~ 'Github','GitHub',Env =~ 'AzureDevOps','Azure DevOps',Env =~ 'GitLab','GitLab',Env =~ 'DockerHub','Docker Hub',Env =~ 'JFrog','JFrog',Env)\n| extend Applies=case(Env in~ ('AWS','GCP'),dynamic(['Servers','Containers','Open-source DBs','CSPM']),Env in~ ('DockerHub','JFrog'),dynamic(['Containers','CSPM']),Env in~ ('Github','AzureDevOps','GitLab'),dynamic(['DevOps']),dynamic(['CSPM']))\n| mv-expand Workload=Applies to typeof(string)\n| extend Level=tostring(Plan[Workload])\n| extend State=iff(isempty(Level) and Workload != 'DevOps','No plan','Plan enabled')\n| extend Level=iff(isempty(Level),iff(Workload in ('CSPM','DevOps'),'Foundational','Off'),Level)\n| project Cloud, Environment, Identifier, EnvironmentId, Workload, Level, State\n| project EnvKey=tolower(EnvironmentId), Cloud, Environment, Identifier, Workload, Level, State)\n| union (securityresources\n| where type in~ ('microsoft.security/pricings','microsoft.security/assessments','microsoft.security/securityconnectors/devops/githubowners/repos','microsoft.security/securityconnectors/devops/azuredevopsorgs/projects/repos')\n| extend RD=properties.resourceDetails\n| extend Fact=case(type =~ 'microsoft.security/pricings' and name in~ ('VirtualMachines','Containers','StorageAccounts','SqlServers','SqlServerVirtualMachines','OpenSourceRelationalDatabases','CosmosDbs','AppServices','KeyVaults','Arm','Api','AI','CloudPosture'),iff(tolower(id) matches regex '^/subscriptions/[^/]+/providers/microsoft.security/pricings/[^/]+$','plan','exception'),type =~ 'microsoft.security/assessments' and tostring(RD.Source) in~ ('AWS','GCP'),'asset',type =~ 'microsoft.security/pricings' or type =~ 'microsoft.security/assessments','','repo')\n| where isnotempty(Fact)\n| extend AssetType=extract('[^/]+$',0,tolower(tostring(RD.ResourceType))), Tier=tostring(properties.pricingTier)\n| extend Workload=case(Fact in ('plan','exception'),case(name =~ 'VirtualMachines','Servers',name =~ 'Containers','Containers',name =~ 'StorageAccounts','Storage',name =~ 'SqlServers','SQL',name =~ 'SqlServerVirtualMachines','SQL on machines',name =~ 'OpenSourceRelationalDatabases','Open-source DBs',name =~ 'CosmosDbs','Cosmos DB',name =~ 'AppServices','App Service',name =~ 'KeyVaults','Key Vault',name =~ 'Arm','Resource Manager',name =~ 'Api','APIs',name =~ 'AI','AI',name =~ 'CloudPosture','CSPM',''),Fact == 'repo','DevOps',case(AssetType in ('ec2instance','computeinstances'),'Servers',\n    AssetType matches regex '^(ekscluster|ecrrepository|gke.*cluster.*|containerclusters?|artifactregistryrepositor.*|containerregistry.*)$','Containers',\n    AssetType matches regex '^(rds(db)?-?(instance|cluster)|cloudsql.*instances?)$','Open-source DBs',\n    ''))\n| where isnotempty(Workload)\n| extend EnvKey=iff(Fact in ('plan','exception'),subscriptionId,tolower(extract('(?i)^(.*?/securityconnectors/[^/]+)',1,iff(Fact == 'asset',tostring(RD.Id),id))))\n| summarize PlanTier=take_anyif(Tier,Fact == 'plan'), PlanSub=take_anyif(tostring(properties.subPlan),Fact == 'plan'), Coverage=take_anyif(tostring(properties.resourcesCoverageStatus),Fact == 'plan'), Excluded=countif(Fact == 'exception' and Tier =~ 'Free'), Included=countif(Fact == 'exception' and Tier =~ 'Standard'), Assets=dcountif(tostring(RD.Id),Fact == 'asset'), Repos=countif(Fact == 'repo'), Scanned=countif(Fact == 'repo' and tostring(properties.onboardingState) =~ 'onboarded' and tobool(properties.isAgentlessScanningEnabled)), IsAzure=countif(Fact in ('plan','exception')) by EnvKey, Workload)\n| summarize Cloud=take_anyif(Cloud,isnotempty(Cloud)), Environment=take_anyif(Environment,isnotempty(Environment)), Identifier=take_anyif(Identifier,isnotempty(Identifier)), Level=take_anyif(Level,isnotempty(Level)), State=take_anyif(State,isnotempty(State)), Resources=max(Resources), PlanTier=take_anyif(PlanTier,isnotempty(PlanTier)), PlanSub=take_anyif(PlanSub,isnotempty(PlanSub)), Coverage=take_anyif(Coverage,isnotempty(Coverage)), Excluded=max(Excluded), Included=max(Included), Assets=max(Assets), Repos=max(Repos), Scanned=max(Scanned), IsAzure=max(IsAzure) by EnvKey, Workload\n| join kind=leftouter (resourcecontainers\n    | where type =~ 'microsoft.resources/subscriptions'\n    | project subscriptionId, SubscriptionName=name) on $left.EnvKey == $right.subscriptionId\n| extend Cloud=case(isnotempty(Cloud),Cloud,IsAzure > 0,'Azure','')\n| where isnotempty(Cloud)\n| extend IsAzure=Cloud =~ 'Azure', Environment=coalesce(Environment,SubscriptionName,EnvKey), Identifier=coalesce(Identifier,EnvKey)\n| extend State=iff(IsAzure,case(PlanTier =~ 'Free','No plan',Coverage in~ ('PartiallyCovered','NotCovered'),'Partial coverage',isnotempty(PlanTier),'Plan enabled','Plan not published'),State)\n| extend Level=iff(IsAzure,case(isempty(PlanTier),'n/a',PlanTier =~ 'Free',iff(Workload == 'CSPM','Foundational','Off'),Workload == 'Storage' and PlanSub =~ 'DefenderForStorageV2','V2',Workload == 'Storage' and isnotempty(PlanSub),'Classic',Workload in ('Servers','APIs') and isnotempty(PlanSub),PlanSub,'On'),Level)\n| extend Countable=not(Workload in ('Resource Manager','CSPM') or Cloud in~ ('Docker Hub','JFrog','GitLab'))\n| extend Total=case(not(Countable),long(null),Workload == 'DevOps',coalesce(Repos,tolong(0)),IsAzure,coalesce(Resources,tolong(0)),coalesce(Assets,tolong(0)))\n| extend Prot=case(isnull(Total),long(null),Workload == 'DevOps',coalesce(Scanned,tolong(0)),IsAzure and State == 'Plan not published',tolong(0),IsAzure and PlanTier =~ 'Free',min_of(coalesce(Included,tolong(0)),Total),IsAzure,Total - min_of(coalesce(Excluded,tolong(0)),Total),State == 'No plan',tolong(0),Total)\n| extend NoData=iff(IsAzure and State == 'Plan not published',Total,tolong(0))\n| extend Unprot=iff(isnull(Total),long(null),Total - Prot - NoData)\n| extend State=case(Total == 0,'No resources',State == 'Plan enabled' and Unprot > 0,'Partial coverage',State == 'No plan' and Prot > 0,'Partial coverage',State)\n| extend Icon=case(State == 'Plan enabled','✅',State == 'Partial coverage','⚠️',State == 'No plan','❌',State == 'No resources','➖','❔')\n| extend Cell=case(isnull(Total),strcat(Icon,' ',Level,iff(Workload in ('Resource Manager','CSPM'),'',' · n/a')),State == 'Plan not published',strcat(Icon,' ',tostring(Total),' · n/a'),State == 'No resources',strcat(Icon,' 0 · ',Level),strcat(Icon,' ',tostring(Prot),'/',tostring(Total),' · ',Level))\n| extend SortOrder=case(Workload == 'Servers',1,Workload == 'Containers',2,Workload == 'Storage',3,Workload == 'SQL',4,Workload == 'SQL on machines',5,Workload == 'Open-source DBs',6,Workload == 'Cosmos DB',7,Workload == 'App Service',8,Workload == 'Key Vault',9,Workload == 'Resource Manager',10,Workload == 'APIs',11,Workload == 'AI',12,Workload == 'CSPM',13,Workload == 'DevOps',14,99)\n| project Cloud, Environment, Identifier, EnvKey, Workload, Level, State, Icon, Cell, Total, Prot, Unprot, NoData, Excluded, SortOrder\n| extend StateIcon=strcat(Icon,' ',State), Protection=iff(isnull(Total) or Total - NoData <= 0,real(null),bin(100.0 * Prot / (Total - NoData),1)), CloudOrder=case(Cloud =~ 'Azure',0,Cloud =~ 'AWS',1,Cloud =~ 'GCP',2,3), Workload=iff(Workload == 'DevOps','DevOps (repos)',Workload)\n| extend RowOrder=case(Unprot > 0,0,State == 'Plan not published',1,State == 'Partial coverage',2,Total > 0,3,Total == 0,4,5)\n| order by RowOrder asc, CloudOrder asc, Environment asc, SortOrder asc\n| take 500\n| project StateIcon, Cloud, Environment, Workload, Level, Resources=Total, Protected=Prot, Unprotected=Unprot, Protection, Identifier",
+        "size": 0,
+        "queryType": 1,
+        "resourceType": "microsoft.resourcegraph/resources",
+        "crossComponentResources": [
+          "{Subscriptions}"
+        ],
+        "visualization": "table",
+        "noDataMessage": "No records for the current scope. Check permissions and the selected subscriptions; this does not mean you are protected.",
+        "gridSettings": {
+          "filter": true,
+          "formatters": [
+            {
+              "columnMatch": "StateIcon",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "✅",
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "⚠️",
+                    "representation": "orange",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "❌",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "➖",
+                    "representation": "gray",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "yellow",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "22ch"
+              }
+            },
+            {
+              "columnMatch": "Environment",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "30ch"
+              }
+            },
+            {
+              "columnMatch": "Unprotected",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": ">",
+                    "thresholdValue": "0",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "12ch"
+              }
+            },
+            {
+              "columnMatch": "Protection",
+              "formatter": 4,
+              "formatOptions": {
+                "min": 0,
+                "max": 100,
+                "palette": "redGreen",
+                "customColumnWidthSetting": "16ch"
+              },
+              "numberFormat": {
+                "unit": 1,
+                "options": {
+                  "style": "decimal",
+                  "maximumFractionDigits": 0
+                }
+              }
+            }
+          ],
+          "labelSettings": [
+            {
+              "columnId": "StateIcon",
+              "label": "State"
+            },
+            {
+              "columnId": "Cloud",
+              "label": "Cloud / platform"
+            },
+            {
+              "columnId": "Unprotected",
+              "label": "Unprotected"
+            },
+            {
+              "columnId": "Protection",
+              "label": "% protected"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 3,
+      "name": "review",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "What to enable or review",
+        "query": "resources\n| extend t=tolower(type), k=tolower(tostring(kind))\n| extend Workload=case(\n    t in ('microsoft.compute/virtualmachines','microsoft.compute/virtualmachinescalesets','microsoft.hybridcompute/machines') and tostring(bag_keys(tags)) !contains 'aks-managed-','Servers',\n    t in ('microsoft.containerservice/managedclusters','microsoft.kubernetes/connectedclusters','microsoft.containerregistry/registries'),'Containers',\n    t == 'microsoft.storage/storageaccounts','Storage',\n    t in ('microsoft.sql/servers','microsoft.sql/managedinstances'),'SQL',\n    t == 'microsoft.sqlvirtualmachine/sqlvirtualmachines','SQL on machines',\n    t in ('microsoft.dbforpostgresql/servers','microsoft.dbforpostgresql/flexibleservers','microsoft.dbformysql/servers','microsoft.dbformysql/flexibleservers','microsoft.dbformariadb/servers'),'Open-source DBs',\n    t == 'microsoft.documentdb/databaseaccounts','Cosmos DB',\n    t == 'microsoft.web/sites' and k !contains 'functionapp' and k !contains 'workflowapp','App Service',\n    t == 'microsoft.keyvault/vaults','Key Vault',\n    t == 'microsoft.apimanagement/service','APIs',\n    t == 'microsoft.cognitiveservices/accounts' and k in ('openai','aiservices'),'AI',\n    '')\n| where isnotempty(Workload)\n| summarize Resources=count() by EnvKey=subscriptionId, Workload\n| extend Cloud='Azure'\n| union (resources\n| where type =~ 'microsoft.security/securityconnectors'\n| extend Env=tostring(properties.environmentName), Account=tostring(properties.hierarchyIdentifier)\n| extend Offerings=iff(array_length(properties.offerings) > 0,properties.offerings,dynamic([{}]))\n| mv-expand Offering=Offerings\n| extend OT=tostring(Offering.offeringType)\n| extend Workload=case(OT startswith 'DefenderForServers','Servers',OT startswith 'DefenderForContainers','Containers',OT startswith 'DefenderForDatabases','Open-source DBs',OT startswith 'DefenderForDevOps','DevOps',OT startswith 'DefenderCspm','CSPM','other')\n| extend Level=iff(Workload == 'Servers' and isnotempty(tostring(Offering.subPlan)),tostring(Offering.subPlan),'On')\n| summarize Plan=make_bag(pack(Workload,Level)) by EnvironmentId=id, Environment=name, Identifier=Account, Env\n| extend Cloud=case(Env =~ 'AWS','AWS',Env =~ 'GCP','GCP',Env =~ 'Github','GitHub',Env =~ 'AzureDevOps','Azure DevOps',Env =~ 'GitLab','GitLab',Env =~ 'DockerHub','Docker Hub',Env =~ 'JFrog','JFrog',Env)\n| extend Applies=case(Env in~ ('AWS','GCP'),dynamic(['Servers','Containers','Open-source DBs','CSPM']),Env in~ ('DockerHub','JFrog'),dynamic(['Containers','CSPM']),Env in~ ('Github','AzureDevOps','GitLab'),dynamic(['DevOps']),dynamic(['CSPM']))\n| mv-expand Workload=Applies to typeof(string)\n| extend Level=tostring(Plan[Workload])\n| extend State=iff(isempty(Level) and Workload != 'DevOps','No plan','Plan enabled')\n| extend Level=iff(isempty(Level),iff(Workload in ('CSPM','DevOps'),'Foundational','Off'),Level)\n| project Cloud, Environment, Identifier, EnvironmentId, Workload, Level, State\n| project EnvKey=tolower(EnvironmentId), Cloud, Environment, Identifier, Workload, Level, State)\n| union (securityresources\n| where type in~ ('microsoft.security/pricings','microsoft.security/assessments','microsoft.security/securityconnectors/devops/githubowners/repos','microsoft.security/securityconnectors/devops/azuredevopsorgs/projects/repos')\n| extend RD=properties.resourceDetails\n| extend Fact=case(type =~ 'microsoft.security/pricings' and name in~ ('VirtualMachines','Containers','StorageAccounts','SqlServers','SqlServerVirtualMachines','OpenSourceRelationalDatabases','CosmosDbs','AppServices','KeyVaults','Arm','Api','AI','CloudPosture'),iff(tolower(id) matches regex '^/subscriptions/[^/]+/providers/microsoft.security/pricings/[^/]+$','plan','exception'),type =~ 'microsoft.security/assessments' and tostring(RD.Source) in~ ('AWS','GCP'),'asset',type =~ 'microsoft.security/pricings' or type =~ 'microsoft.security/assessments','','repo')\n| where isnotempty(Fact)\n| extend AssetType=extract('[^/]+$',0,tolower(tostring(RD.ResourceType))), Tier=tostring(properties.pricingTier)\n| extend Workload=case(Fact in ('plan','exception'),case(name =~ 'VirtualMachines','Servers',name =~ 'Containers','Containers',name =~ 'StorageAccounts','Storage',name =~ 'SqlServers','SQL',name =~ 'SqlServerVirtualMachines','SQL on machines',name =~ 'OpenSourceRelationalDatabases','Open-source DBs',name =~ 'CosmosDbs','Cosmos DB',name =~ 'AppServices','App Service',name =~ 'KeyVaults','Key Vault',name =~ 'Arm','Resource Manager',name =~ 'Api','APIs',name =~ 'AI','AI',name =~ 'CloudPosture','CSPM',''),Fact == 'repo','DevOps',case(AssetType in ('ec2instance','computeinstances'),'Servers',\n    AssetType matches regex '^(ekscluster|ecrrepository|gke.*cluster.*|containerclusters?|artifactregistryrepositor.*|containerregistry.*)$','Containers',\n    AssetType matches regex '^(rds(db)?-?(instance|cluster)|cloudsql.*instances?)$','Open-source DBs',\n    ''))\n| where isnotempty(Workload)\n| extend EnvKey=iff(Fact in ('plan','exception'),subscriptionId,tolower(extract('(?i)^(.*?/securityconnectors/[^/]+)',1,iff(Fact == 'asset',tostring(RD.Id),id))))\n| summarize PlanTier=take_anyif(Tier,Fact == 'plan'), PlanSub=take_anyif(tostring(properties.subPlan),Fact == 'plan'), Coverage=take_anyif(tostring(properties.resourcesCoverageStatus),Fact == 'plan'), Excluded=countif(Fact == 'exception' and Tier =~ 'Free'), Included=countif(Fact == 'exception' and Tier =~ 'Standard'), Assets=dcountif(tostring(RD.Id),Fact == 'asset'), Repos=countif(Fact == 'repo'), Scanned=countif(Fact == 'repo' and tostring(properties.onboardingState) =~ 'onboarded' and tobool(properties.isAgentlessScanningEnabled)), IsAzure=countif(Fact in ('plan','exception')) by EnvKey, Workload)\n| summarize Cloud=take_anyif(Cloud,isnotempty(Cloud)), Environment=take_anyif(Environment,isnotempty(Environment)), Identifier=take_anyif(Identifier,isnotempty(Identifier)), Level=take_anyif(Level,isnotempty(Level)), State=take_anyif(State,isnotempty(State)), Resources=max(Resources), PlanTier=take_anyif(PlanTier,isnotempty(PlanTier)), PlanSub=take_anyif(PlanSub,isnotempty(PlanSub)), Coverage=take_anyif(Coverage,isnotempty(Coverage)), Excluded=max(Excluded), Included=max(Included), Assets=max(Assets), Repos=max(Repos), Scanned=max(Scanned), IsAzure=max(IsAzure) by EnvKey, Workload\n| join kind=leftouter (resourcecontainers\n    | where type =~ 'microsoft.resources/subscriptions'\n    | project subscriptionId, SubscriptionName=name) on $left.EnvKey == $right.subscriptionId\n| extend Cloud=case(isnotempty(Cloud),Cloud,IsAzure > 0,'Azure','')\n| where isnotempty(Cloud)\n| extend IsAzure=Cloud =~ 'Azure', Environment=coalesce(Environment,SubscriptionName,EnvKey), Identifier=coalesce(Identifier,EnvKey)\n| extend State=iff(IsAzure,case(PlanTier =~ 'Free','No plan',Coverage in~ ('PartiallyCovered','NotCovered'),'Partial coverage',isnotempty(PlanTier),'Plan enabled','Plan not published'),State)\n| extend Level=iff(IsAzure,case(isempty(PlanTier),'n/a',PlanTier =~ 'Free',iff(Workload == 'CSPM','Foundational','Off'),Workload == 'Storage' and PlanSub =~ 'DefenderForStorageV2','V2',Workload == 'Storage' and isnotempty(PlanSub),'Classic',Workload in ('Servers','APIs') and isnotempty(PlanSub),PlanSub,'On'),Level)\n| extend Countable=not(Workload in ('Resource Manager','CSPM') or Cloud in~ ('Docker Hub','JFrog','GitLab'))\n| extend Total=case(not(Countable),long(null),Workload == 'DevOps',coalesce(Repos,tolong(0)),IsAzure,coalesce(Resources,tolong(0)),coalesce(Assets,tolong(0)))\n| extend Prot=case(isnull(Total),long(null),Workload == 'DevOps',coalesce(Scanned,tolong(0)),IsAzure and State == 'Plan not published',tolong(0),IsAzure and PlanTier =~ 'Free',min_of(coalesce(Included,tolong(0)),Total),IsAzure,Total - min_of(coalesce(Excluded,tolong(0)),Total),State == 'No plan',tolong(0),Total)\n| extend NoData=iff(IsAzure and State == 'Plan not published',Total,tolong(0))\n| extend Unprot=iff(isnull(Total),long(null),Total - Prot - NoData)\n| extend State=case(Total == 0,'No resources',State == 'Plan enabled' and Unprot > 0,'Partial coverage',State == 'No plan' and Prot > 0,'Partial coverage',State)\n| extend Icon=case(State == 'Plan enabled','✅',State == 'Partial coverage','⚠️',State == 'No plan','❌',State == 'No resources','➖','❔')\n| extend Cell=case(isnull(Total),strcat(Icon,' ',Level,iff(Workload in ('Resource Manager','CSPM'),'',' · n/a')),State == 'Plan not published',strcat(Icon,' ',tostring(Total),' · n/a'),State == 'No resources',strcat(Icon,' 0 · ',Level),strcat(Icon,' ',tostring(Prot),'/',tostring(Total),' · ',Level))\n| extend SortOrder=case(Workload == 'Servers',1,Workload == 'Containers',2,Workload == 'Storage',3,Workload == 'SQL',4,Workload == 'SQL on machines',5,Workload == 'Open-source DBs',6,Workload == 'Cosmos DB',7,Workload == 'App Service',8,Workload == 'Key Vault',9,Workload == 'Resource Manager',10,Workload == 'APIs',11,Workload == 'AI',12,Workload == 'CSPM',13,Workload == 'DevOps',14,99)\n| project Cloud, Environment, Identifier, EnvKey, Workload, Level, State, Icon, Cell, Total, Prot, Unprot, NoData, Excluded, SortOrder\n| where isnotnull(Total)\n| where State !in ('Plan enabled','No resources') or Unprot > 0\n| extend Reason=case(State == 'No plan' and Cloud =~ 'Azure','Defender plan disabled on the subscription',State == 'No plan','Offering not enabled on the connector',State == 'Plan not published','Plan not published for the subscription',Workload == 'DevOps','Repositories without agentless scanning enabled',Excluded > 0,'Resources individually excluded from the plan','Defender reports partial coverage (e.g. extensions or components not enabled)')\n| extend Priority=iff(State == 'No plan' or State == 'Plan not published',0,1), StateIcon=strcat(Icon,' ',State), CloudOrder=case(Cloud =~ 'Azure',0,Cloud =~ 'AWS',1,Cloud =~ 'GCP',2,3), UnprotOrder=coalesce(Unprot,tolong(0)), Workload=iff(Workload == 'DevOps','DevOps (repos)',Workload)\n| order by Priority asc, UnprotOrder desc, CloudOrder asc, Environment asc, SortOrder asc\n| take 500\n| project StateIcon, Cloud, Environment, Workload, Level, Unprotected=Unprot, Resources=Total, Reason, Identifier",
+        "size": 0,
+        "queryType": 1,
+        "resourceType": "microsoft.resourcegraph/resources",
+        "crossComponentResources": [
+          "{Subscriptions}"
+        ],
+        "visualization": "table",
+        "noDataMessage": "✅ Every counted resource is inside an enabled plan according to Defender. This does not check agents or sensors.",
+        "gridSettings": {
+          "filter": true,
+          "formatters": [
+            {
+              "columnMatch": "StateIcon",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "✅",
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "⚠️",
+                    "representation": "orange",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "❌",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "➖",
+                    "representation": "gray",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "yellow",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "22ch"
+              }
+            },
+            {
+              "columnMatch": "Environment",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "30ch"
+              }
+            },
+            {
+              "columnMatch": "Unprotected",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": ">",
+                    "thresholdValue": "0",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "12ch"
+              }
+            }
+          ],
+          "labelSettings": [
+            {
+              "columnId": "StateIcon",
+              "label": "State"
+            },
+            {
+              "columnId": "Unprotected",
+              "label": "Unprotected"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 3,
+      "name": "overrides",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "Resource-level plan exceptions (Azure)",
+        "query": "securityresources\n| where type =~ 'microsoft.security/pricings'\n| where not(tolower(id) matches regex '^/subscriptions/[^/]+/providers/microsoft.security/pricings/[^/]+$')\n| extend Tier=tostring(properties.pricingTier)\n| extend Workload=case(name =~ 'VirtualMachines','Servers',name =~ 'Containers','Containers',name =~ 'StorageAccounts','Storage',name =~ 'SqlServers','SQL',name =~ 'SqlServerVirtualMachines','SQL on machines',name =~ 'OpenSourceRelationalDatabases','Open-source DBs',name =~ 'CosmosDbs','Cosmos DB',name =~ 'AppServices','App Service',name =~ 'KeyVaults','Key Vault',name =~ 'Arm','Resource Manager',name =~ 'Api','APIs',name =~ 'AI','AI',name =~ 'CloudPosture','CSPM','')\n| extend Resource=extract('(?i)^(.*)/providers/microsoft.security/pricings/',1,id)\n| extend ResourceName=extract('[^/]+$',0,Resource), ResourceType=tolower(extract('(?i)/providers/([^/]+/[^/]+)/[^/]+$',1,Resource))\n| join kind=leftouter (resourcecontainers\n    | where type =~ 'microsoft.resources/subscriptions'\n    | project subscriptionId, Environment=name) on subscriptionId\n| extend Exception=iff(Tier =~ 'Free','❌ Excluded from plan','✅ Enabled at resource level')\n| order by Exception desc, Environment asc, ResourceName asc\n| project Exception, Environment=coalesce(Environment,subscriptionId), Workload, Resource=ResourceName, ResourceType, ResourceId=Resource",
+        "size": 0,
+        "queryType": 1,
+        "resourceType": "microsoft.resourcegraph/resources",
+        "crossComponentResources": [
+          "{Subscriptions}"
+        ],
+        "visualization": "table",
+        "noDataMessage": "No resource-level plan exceptions in the selected scope.",
+        "gridSettings": {
+          "filter": true,
+          "formatters": [
+            {
+              "columnMatch": "Exception",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "✅",
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "⚠️",
+                    "representation": "orange",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "❌",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "➖",
+                    "representation": "gray",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "yellow",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "30ch"
+              }
+            }
+          ],
+          "labelSettings": [
+            {
+              "columnId": "Exception",
+              "label": "Exception"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 1,
+      "name": "notes",
+      "content": {
+        "json": "## How to read it\n- **What counts as a resource**: Azure: VMs, VMSS and Arc servers (AKS nodes excluded), AKS and Arc Kubernetes clusters, ACR registries, Storage accounts, SQL, SQL on machines, OSS databases, Cosmos DB, App Service (Functions excluded), Key Vault, APIM and Azure OpenAI/AI Services. AWS and GCP: assets Defender assesses through the connector (EC2 and Compute instances, EKS/GKE clusters, ECR/Artifact Registry repositories, RDS/Cloud SQL databases). GitHub and Azure DevOps: onboarded repositories.\n- **Azure**: with the plan on, only explicitly excluded resources count as unprotected; with the plan on Free, everything except the resources enabled individually. ❔ means Defender doesn't publish the plan for that subscription, so those resources are not counted as protected.\n- **AWS and GCP**: the count is the assets Defender detected (with assessments) in each account or project; an account with no assets of those types shows 0/0. They count as protected if the connector has that workload's offering enabled. Only the asset types verified in Resource Graph are counted; other asset types are not.\n- **DevOps**: GitHub, Azure DevOps and GitLab have no paid plan of their own; the basic security comes with CSPM Foundational and the advanced stuff with Defender CSPM. Here we count onboarded repositories, and the ones with agentless scanning enabled count as protected. GitLab, Docker Hub and JFrog don't expose a count in Resource Graph (n/a).\n- **Overlaps**: Arc resources (servers or clusters from other clouds or on-premises) are counted in the Azure subscription they are projected into; if the connector also assesses them (e.g. EKS clusters), they can show up in the connector row too.\n- **Resource Manager and CSPM** are not tied to a specific resource: they only show the plan level.\n- **% protected** = protected / (resources with a published plan), truncated to an integer: it only shows 100 % if nothing is missing.\n- **Limits**: current snapshot (no history), and only what your account can see. The detail and review lists show at most 500 rows, most exposed first; totals and charts are calculated before that limit. Connectors show up when their host subscription is selected. An empty cell or ❔ does not mean protected."
+      }
+    }
+  ],
+  "isLocked": true,
+  "fallbackResourceIds": [
+    "Azure Security Center"
+  ]
+}

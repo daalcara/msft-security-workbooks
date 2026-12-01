@@ -1,0 +1,55 @@
+// Quick ad-hoc queries to answer "what am I ingesting and from where?"
+// Run them one at a time in Log Analytics (uncomment the block you need).
+
+// ============================================================
+// 1) Ingested volume per table (last 30 days) - Usage table
+// ============================================================
+Usage
+| where TimeGenerated > ago(30d)
+| summarize
+    TotalGB    = round(sum(Quantity) / 1024, 2),
+    BillableGB = round(sumif(Quantity, IsBillable == true) / 1024, 2)
+    by DataType, Solution
+| extend GBPerDay = round(BillableGB / 30, 2)
+| order by BillableGB desc
+
+// ============================================================
+// 2) Daily trend of the 10 biggest tables
+// ============================================================
+// let top = Usage | where TimeGenerated > ago(30d) and IsBillable
+//     | summarize GB = sum(Quantity) / 1024 by DataType | top 10 by GB | project DataType;
+// Usage
+// | where TimeGenerated > ago(30d) and IsBillable and DataType in (top)
+// | summarize GB = sum(Quantity) / 1024 by DataType, bin(TimeGenerated, 1d)
+// | render timechart
+
+// ============================================================
+// 3) Volume per SOURCE inside each table (computer / device / resource)
+//    Uses each record's _BilledSize. It's heavy: start with 1d or 7d.
+// ============================================================
+// union withsource = TableName *
+// | where TimeGenerated > ago(1d)
+// | where _IsBillable == true
+// | extend Source = coalesce(
+//       tostring(column_ifexists("Computer", "")),
+//       tostring(column_ifexists("DeviceName", "")),
+//       tostring(column_ifexists("DeviceVendor", "")),
+//       tostring(column_ifexists("HostName", "")),
+//       tostring(column_ifexists("_ResourceId", "")),
+//       "(unidentified)")
+// | summarize GB = round(sum(_BilledSize) / pow(1024, 3), 3), Events = count() by TableName, Source
+// | order by GB desc
+// | take 100
+
+// ============================================================
+// 4) CommonSecurityLog / Syslog: volume per appliance or host
+// ============================================================
+// CommonSecurityLog
+// | where TimeGenerated > ago(7d)
+// | summarize GB = round(sum(_BilledSize) / pow(1024, 3), 3) by DeviceVendor, DeviceProduct, Computer
+// | order by GB desc
+//
+// Syslog
+// | where TimeGenerated > ago(7d)
+// | summarize GB = round(sum(_BilledSize) / pow(1024, 3), 3) by Computer, Facility
+// | order by GB desc

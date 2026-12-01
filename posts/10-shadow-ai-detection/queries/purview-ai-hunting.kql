@@ -1,0 +1,377 @@
+// ============================================================================
+// AI data governance: Purview, OfficeActivity and email tables
+// Part of "Shadow AI detection" (posts/10-shadow-ai-detection)
+//
+// Hunting queries, not tuned analytics rules. Thresholds, allowlists and time
+// windows are starting points: adjust them to your environment.
+// ============================================================================
+
+// ############################################################################
+// Microsoft 365 Copilot: usage and behavior  [CloudAppEvents]
+// ############################################################################
+
+// ---- 01 | Top users by Copilot interactions | Severity: Critical
+// Users with the most M365 Copilot Chat interactions, including autonomous Security Copilot
+// agents. Spots heavy usage and undocumented agent accounts.
+
+CloudAppEvents
+| where TimeGenerated > ago(30d)
+| where Application == "Microsoft 365 Copilot Chat"
+| where ActionType == "CopilotInteraction"
+| extend RawData = parse_json(RawEventData)
+| extend Context = tostring(RawData.CopilotEventData.AppHost)
+| extend IsAgent = iff(AccountDisplayName startswith "SecurityCopilotAgentUser", "🤖 Autonomous agent", "👤 Human user")
+| summarize
+    Interactions = count(),
+    LastActivity = max(TimeGenerated)
+    by AccountDisplayName, IsAgent, Context
+| sort by Interactions desc
+| take 30
+
+// ---- 02 | Active autonomous Copilot agents | Severity: Critical
+// SecurityCopilotAgentUser accounts generating large volumes of automated interactions. These
+// agents run without direct human oversight and can touch sensitive data on every cycle.
+
+CloudAppEvents
+| where TimeGenerated > ago(30d)
+| where Application == "Microsoft 365 Copilot Chat"
+| where AccountDisplayName startswith "SecurityCopilotAgentUser"
+| summarize
+    TotalInteractions = count(),
+    ActiveDays         = dcount(bin(TimeGenerated, 1d)),
+    ContextsUsed    = dcount(tostring(parse_json(RawEventData).CopilotEventData.AppHost)),
+    FirstSeen         = min(TimeGenerated),
+    LastSeen          = max(TimeGenerated)
+    by AccountDisplayName, AccountId
+| sort by TotalInteractions desc
+
+// ---- 03 | Daily Copilot interaction trend | Severity: High
+// M365 Copilot use over time, humans vs. autonomous agents. Spikes can mean unscheduled agent
+// activity or a sudden wave of unapproved use.
+
+CloudAppEvents
+| where TimeGenerated > ago(30d)
+| where Application == "Microsoft 365 Copilot Chat"
+| where ActionType == "CopilotInteraction"
+| extend UserType = iff(AccountDisplayName startswith "SecurityCopilotAgentUser",
+    "Autonomous agent", "Human user")
+| summarize Interactions=count() by bin(TimeGenerated, 1d), UserType
+| sort by TimeGenerated asc
+
+// ---- 04 | Copilot plugins and connectors enabled/disabled | Severity: High
+// Plugin changes in the Copilot ecosystem. An enabled plugin gives the LLM access to new data
+// sources, especially relevant for CRM, ERP or internal databases.
+
+CloudAppEvents
+| where TimeGenerated > ago(30d)
+| where Application == "Microsoft 365 Copilot Chat"
+| where ActionType in ("EnablePlugin", "DisablePlugin", "CreatePlugin",
+                       "DeletePlugin", "UpdatePlugin")
+| extend RawData = parse_json(RawEventData)
+| extend PluginName = tostring(RawData.PluginId)
+| project TimeGenerated, AccountDisplayName, ActionType,
+          PluginName, IPAddress, CountryCode
+| sort by TimeGenerated desc
+
+// ---- 05 | Copilot agents created or modified | Severity: High
+// Copilot agents created, updated or deleted in the tenant. A new agent with access to
+// sensitive data is a risk if it skipped security review.
+
+CloudAppEvents
+| where TimeGenerated > ago(30d)
+| where Application == "Microsoft 365 Copilot Chat"
+| where ActionType in ("CreateCopilotAgent", "UpdateCopilotAgent",
+                       "DeleteCopilotAgent", "CreateCopilotforSecurityAgentTrigger",
+                       "UpdateCopilotforSecurityAgentTrigger",
+                       "DeleteCopilotforSecurityAgentTrigger")
+| project TimeGenerated, AccountDisplayName, ActionType,
+          ObjectName, ObjectId, IPAddress, CountryCode
+| sort by TimeGenerated desc
+
+// ---- 06 | Copilot use outside business hours | Severity: Medium
+// Copilot interactions outside working hours (before 7:00 or after 20:00). Could be
+// undocumented automation or access from odd time zones.
+
+CloudAppEvents
+| where TimeGenerated > ago(30d)
+| where Application == "Microsoft 365 Copilot Chat"
+| where ActionType == "CopilotInteraction"
+| where AccountDisplayName !startswith "SecurityCopilotAgentUser"
+| extend Hour = hourofday(TimeGenerated)
+| where Hour < 7 or Hour > 20
+| summarize
+    OffHoursInteractions = count(),
+    ActiveHours            = dcount(Hour)
+    by AccountDisplayName, CountryCode, bin(TimeGenerated, 1d)
+| where OffHoursInteractions > 10
+| sort by OffHoursInteractions desc
+
+
+// ############################################################################
+// Sensitivity labels and data protection  [MicrosoftPurviewInformationProtection]
+// ############################################################################
+
+// ---- 07 | Documents labeled "Copilot Restricted" | Severity: Critical
+// Documents labeled with policies that restrict Copilot use. If auto-labeling marked a file as
+// Copilot Restricted and there are still Copilot interactions with it, you may have a policy
+// bypass.
+
+MicrosoftPurviewInformationProtection
+| where TimeGenerated > ago(30d)
+| where LabelName has "Copilot" or PolicyName has "Copilot"
+| project TimeGenerated, UserId, Operation, LabelName,
+          PolicyName, ItemName, Workload, Severity
+| sort by TimeGenerated desc
+
+// ---- 08 | Emails with a confidentiality auto-label | Severity: Critical
+// Emails where Purview auto-detected sensitive info and applied a label. Cross it with Copilot
+// Chat to see whether the LLM processed that content.
+
+MicrosoftPurviewInformationProtection
+| where TimeGenerated > ago(30d)
+| where Operation == "AutoSensitivityLabelRuleMatch"
+| where Workload == "Exchange"
+| extend EmailFrom = tostring(parse_json(ExchangeMetaData).From)
+| extend EmailTo   = tostring(parse_json(ExchangeMetaData).To)
+| summarize
+    Occurrences = count(),
+    LastSeen   = max(TimeGenerated)
+    by PolicyName, LabelName, EmailFrom, Workload
+| sort by Occurrences desc
+| take 30
+
+// ---- 09 | Sensitivity label changes or downgrades | Severity: High
+// Users changing a sensitivity label to a lower one (downgrade). Before sharing data with an
+// AI tool, someone might lower the classification to get around DLP.
+
+MicrosoftPurviewInformationProtection
+| where TimeGenerated > ago(30d)
+| where Operation == "FileSensitivityLabelChanged"
+| where isnotempty(OldSensitivityLabelId) and isnotempty(SensitivityLabelId)
+| where JustificationText != "" or OverRideType != ""
+| project TimeGenerated, UserId, ItemName, Workload,
+          OldLabel = OldSensitivityLabelId,
+          NewLabel    = SensitivityLabelId,
+          Justification    = JustificationText,
+          OverrideReason   = OverRideType
+| sort by TimeGenerated desc
+
+// ---- 10 | Confidential documents visible to external users | Severity: High
+// Labeled files flagged as viewable by external users. Copilot plus external access can add up
+// to indirect exfiltration.
+
+MicrosoftPurviewInformationProtection
+| where TimeGenerated > ago(30d)
+| where IsViewableByExternalUsers == true
+| where isnotempty(LabelName) or isnotempty(SensitivityLabelId)
+| summarize
+    ExposedDocuments = count(),
+    Documents          = make_set(ItemName, 20)
+    by UserId, Workload, LabelName
+| sort by ExposedDocuments desc
+
+// ---- 11 | DLP policies in Audit mode (no enforcement) | Severity: Medium
+// Rules that are matching but in Audit mode (not blocking). They detect sensitive data but
+// don't protect it, so any AI tool could process that content freely.
+
+MicrosoftPurviewInformationProtection
+| where TimeGenerated > ago(30d)
+| where Operation has "Label" or Operation has "DLP"
+| where RuleMode == "Audit"
+| summarize
+    TimesTriggered = count(),
+    LastSeen      = max(TimeGenerated)
+    by PolicyName, ExecutionRuleName, Workload, RuleMode
+| sort by TimesTriggered desc
+
+
+// ############################################################################
+// DLP and SharePoint / OneDrive activity  [OfficeActivity]
+// ############################################################################
+
+// ---- 12 | Top users with DLP violations | Severity: Critical
+// Users with the most DLP rule matches in SharePoint and OneDrive. A user with lots of
+// violations who also uses Copilot is a prime candidate for AI-assisted exfiltration.
+
+OfficeActivity
+| where TimeGenerated > ago(30d)
+| where Operation == "DLPRuleMatch"
+| summarize
+    Violations   = count(),
+    Workloads     = make_set(OfficeWorkload, 5),
+    LastViolation = max(TimeGenerated)
+    by UserId
+| sort by Violations desc
+| take 20
+
+// ---- 13 | Bulk document downloads from SharePoint/OneDrive | Severity: High
+// Users downloading an unusual number of files in a short time. Classic step before feeding
+// corporate documents to an uncontrolled external AI tool.
+
+OfficeActivity
+| where TimeGenerated > ago(30d)
+| where Operation in ("FileDownloaded", "FileSyncDownloadedFull")
+| where OfficeWorkload in ("SharePoint", "OneDrive")
+| summarize
+    Downloads  = count(),
+    Files   = dcount(SourceFileName),
+    LastSeen  = max(TimeGenerated)
+    by UserId, bin(TimeGenerated, 1h)
+| where Downloads > 30
+| sort by Downloads desc
+
+// ---- 14 | Sensitivity auto-labeling in SharePoint/OneDrive | Severity: High
+// When Purview automatically labels documents in SharePoint and OneDrive. Helps you understand
+// what's being classified as sensitive and could be exposed to Copilot.
+
+OfficeActivity
+| where TimeGenerated > ago(30d)
+| where Operation == "AutoSensitivityLabelRuleMatch"
+| where OfficeWorkload in ("SharePoint", "OneDrive")
+| summarize
+    Occurrences = count(),
+    LastSeen   = max(TimeGenerated)
+    by UserId, OfficeWorkload, SourceFileName
+| sort by Occurrences desc
+| take 30
+
+// ---- 15 | SharePoint permission changes (Copilot reach) | Severity: Medium
+// Permission changes on SharePoint sites and documents. Copilot sees what the user sees, so
+// wider permissions mean more context for the LLM.
+
+OfficeActivity
+| where TimeGenerated > ago(30d)
+| where Operation in ("SharingSet", "AddedToSecureLink",
+    "SharingInvitationCreated", "PermissionLevelModified",
+    "SitePermissionsModified")
+| where OfficeWorkload == "SharePoint"
+| summarize
+    PermissionChanges = count(),
+    LastSeen       = max(TimeGenerated)
+    by UserId, Operation, bin(TimeGenerated, 1d)
+| where PermissionChanges > 10
+| sort by PermissionChanges desc
+
+
+// ############################################################################
+// Email: data exfiltration and sensitive attachments  [EmailEvents · EmailAttachmentInfo]
+// ############################################################################
+
+// ---- 16 | Documents sent to personal email accounts | Severity: Critical
+// Attachments sent from the organization to personal mailboxes (Gmail, Yahoo, Outlook.com,
+// Proton). A common channel to get data out before uploading it to external AI tools.
+
+EmailAttachmentInfo
+| where Timestamp > ago(30d)
+| where RecipientEmailAddress has_any (
+    "gmail.com", "yahoo.com", "hotmail.com",
+    "proton.me", "protonmail.com", "tutanota.com",
+    "icloud.com", "live.com", "outlook.com"
+)
+| where FileName endswith ".pdf" or FileName endswith ".docx"
+    or FileName endswith ".xlsx" or FileName endswith ".csv"
+    or FileName endswith ".zip" or FileName endswith ".txt"
+    or FileName endswith ".py" or FileName endswith ".sql"
+    or FileName endswith ".json" or FileName endswith ".pptx"
+| project Timestamp, SenderFromAddress, RecipientEmailAddress,
+          FileName, FileSize,
+          ThreatTypes, ThreatNames
+| sort by Timestamp desc
+
+// ---- 17 | Attachment volume sent outside the organization | Severity: High
+// Volume of emails with attachments going to external domains. A spike may mean someone is
+// exporting data to use with external AI tools.
+
+let internalDomain = "contoso.com";
+EmailAttachmentInfo
+| where Timestamp > ago(30d)
+| where SenderFromAddress has internalDomain
+| where not (RecipientEmailAddress has internalDomain)
+| summarize
+    AttachmentsSent = count(),
+    UniqueRecipients = dcount(RecipientEmailAddress),
+    LastSent = max(Timestamp)
+    by SenderFromAddress, bin(Timestamp, 1d)
+| where AttachmentsSent > 5
+| sort by AttachmentsSent desc
+
+// ---- 18 | Emails received from AI services | Severity: Medium
+// Inbound mail from AI service domains (OpenAI, Anthropic, Azure AI notifications, etc.).
+// Users may have signed up for AI services with their corporate email.
+
+EmailEvents
+| where Timestamp > ago(30d)
+| where SenderFromAddress has_any (
+    "@openai.com", "@anthropic.com", "@cohere.com",
+    "@mistral.ai", "@huggingface.co", "@replicate.com",
+    "@together.ai", "@groq.com", "@perplexity.ai"
+)
+| summarize
+    EmailsReceived = count(),
+    Recipients   = make_set(RecipientEmailAddress, 20),
+    LastEmail     = max(Timestamp)
+    by SenderFromAddress
+| sort by EmailsReceived desc
+
+
+// ############################################################################
+// Cloud apps: Azure AI Studio and friends  [CloudAppEvents · AuditLogs]
+// ############################################################################
+
+// ---- 19 | Azure AI Studio access | Severity: High
+// Access to Azure AI Studio, the platform to build and deploy AI models in Azure. Unauthorized
+// users there may be creating ungoverned AI endpoints with corporate data.
+
+CloudAppEvents
+| where TimeGenerated > ago(30d)
+| where Application == "Azure AI Studio"
+| summarize
+    Accesses        = count(),
+    DistinctActions = dcount(ActionType),
+    LastActivity  = max(TimeGenerated),
+    Actions       = make_set(ActionType, 10)
+    by AccountDisplayName, IPAddress, CountryCode
+| sort by Accesses desc
+
+// ---- 20 | Microsoft Purview configuration changes | Severity: High
+// Admin actions in the Microsoft Purview portal. Changes to DLP policies, labels or retention
+// can directly affect what Copilot can reach.
+
+CloudAppEvents
+| where TimeGenerated > ago(30d)
+| where Application == "Microsoft Purview"
+| project TimeGenerated, AccountDisplayName, ActionType,
+          ObjectName, ObjectType, IPAddress, CountryCode,
+          IsAdminOperation
+| sort by TimeGenerated desc
+
+// ---- 21 | Copilot access from unusual countries | Severity: Medium
+// Copilot interactions from locations unusual for your organization. Could be a compromised
+// account using Copilot to get to corporate data.
+
+CloudAppEvents
+| where TimeGenerated > ago(30d)
+| where Application in ("Microsoft 365 Copilot Chat", "Microsoft Security Copilot")
+| where ActionType == "CopilotInteraction"
+| where isnotempty(CountryCode)
+| summarize
+    Interactions = count(),
+    Users      = dcount(AccountDisplayName)
+    by CountryCode, bin(TimeGenerated, 1d)
+| sort by Interactions desc
+
+// ---- 22 | Usage split: humans vs. autonomous agents | Severity: Medium
+// Executive summary of Copilot usage split between human and automated interactions. Shows how
+// much of your AI use is supervised vs. autonomous.
+
+CloudAppEvents
+| where TimeGenerated > ago(30d)
+| where Application == "Microsoft 365 Copilot Chat"
+| where ActionType == "CopilotInteraction"
+| extend UsageType = iff(
+    AccountDisplayName startswith "SecurityCopilotAgentUser",
+    "Autonomous agent", "Human user")
+| summarize
+    TotalInteractions = count(),
+    UniqueUsers     = dcount(AccountDisplayName)
+    by UsageType

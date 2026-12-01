@@ -1,0 +1,792 @@
+{
+  "version": "Notebook/1.0",
+  "items": [
+    {
+      "type": 9,
+      "content": {
+        "version": "KqlParameterItem/1.0",
+        "parameters": [
+          {
+            "id": "param-timerange",
+            "version": "KqlParameterItem/1.0",
+            "name": "TimeRange",
+            "label": "Time range",
+            "type": 4,
+            "value": {
+              "durationMs": 2592000000
+            },
+            "typeSettings": {
+              "selectableValues": [
+                {
+                  "durationMs": 86400000
+                },
+                {
+                  "durationMs": 604800000
+                },
+                {
+                  "durationMs": 2592000000
+                },
+                {
+                  "durationMs": 7776000000
+                }
+              ],
+              "allowCustom": true
+            },
+            "timeContext": {
+              "durationMs": 86400000
+            }
+          }
+        ],
+        "style": "pills",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces"
+      },
+      "name": "parameters"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "# 🤖 AI usage on devices\n**Data source:** Microsoft Defender for Endpoint (MDE), using only the Device* tables available in Sentinel's Log Analytics workspace.\n\n> 💡 Start with the **SYSTEM scripts → AI** section: a scheduled script running as SYSTEM that talks to AI APIs every day is the kind of thing nobody approved."
+      },
+      "name": "title-text"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "---\n## 📊 Executive summary"
+      },
+      "name": "header-overview"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceNetworkEvents\n| where TimeGenerated > ago(30d)\n| where RemoteUrl has_any (\"api.openai.com\", \"api.anthropic.com\", \"cohere.com\", \"mistral.ai\", \"ollama\", \"huggingface.co\", \"perplexity.ai\", \"groq.com\", \"deepseek.com\", \"openrouter.ai\", \"claude.ai\")\n| summarize Value=dcount(DeviceName)\n| extend Title = \"Devices connecting to AI\"",
+        "size": 4,
+        "title": "📡 Devices with AI traffic",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "tiles",
+        "tileSettings": {
+          "titleContent": {
+            "columnMatch": "Title",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Value",
+            "formatter": 12,
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 0
+              }
+            }
+          },
+          "showBorder": true,
+          "size": "auto"
+        }
+      },
+      "customWidth": "25",
+      "name": "kpi-1"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceProcessEvents\n| where TimeGenerated > ago(30d)\n| where FileName has_any (\"ollama\", \"llama-server\", \"claude\", \"codex\", \"cursor\", \"lmstudio\", \"gpt4all\", \"localai\", \"koboldcpp\", \"windsurf\", \"jan.exe\")\n| summarize Value=dcount(DeviceName)\n| extend Title = \"Devices with shadow AI\"",
+        "size": 4,
+        "title": "📦 Shadow AI installed",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "tiles",
+        "tileSettings": {
+          "titleContent": {
+            "columnMatch": "Title",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Value",
+            "formatter": 12,
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 0
+              }
+            }
+          },
+          "showBorder": true,
+          "size": "auto"
+        }
+      },
+      "customWidth": "25",
+      "name": "kpi-2"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceProcessEvents\n| where TimeGenerated > ago(30d)\n| where FileName has_any (\"claude.exe\", \"codex.exe\", \"ollama.exe\", \"llama-server.exe\", \"cursor.exe\", \"lmstudio.exe\", \"gpt4all.exe\")\n| summarize Value=dcount(DeviceName)\n| extend Title = \"Devices running AI\"",
+        "size": 4,
+        "title": "⚙️ Active AI tools",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "tiles",
+        "tileSettings": {
+          "titleContent": {
+            "columnMatch": "Title",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Value",
+            "formatter": 12,
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 0
+              }
+            }
+          },
+          "showBorder": true,
+          "size": "auto"
+        }
+      },
+      "customWidth": "25",
+      "name": "kpi-3"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceNetworkEvents\n| where TimeGenerated > ago(30d)\n| where InitiatingProcessAccountName in~ (\"system\", \"network service\", \"local service\") or InitiatingProcessAccountName == \"\"\n| where RemoteUrl has_any (\"openai.com\", \"anthropic.com\", \"cohere.com\", \"claude.ai\", \"perplexity.ai\", \"mistral.ai\", \"groq.com\", \"deepseek.com\")\n| summarize Value=dcount(DeviceName)\n| extend Title = \"Devices with SYSTEM → AI\"",
+        "size": 4,
+        "title": "🚨 SYSTEM scripts → AI",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "tiles",
+        "tileSettings": {
+          "titleContent": {
+            "columnMatch": "Title",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Value",
+            "formatter": 12,
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 0
+              }
+            }
+          },
+          "showBorder": true,
+          "size": "auto"
+        }
+      },
+      "customWidth": "25",
+      "name": "kpi-4"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "---\n## 🔴 CRITICAL: SYSTEM scripts connecting to AI\n\n> ⚠️ Processes running as **SYSTEM** (for example a script launched by Task Scheduler) that connect to external AI services. That pattern can mean automated data exfiltration or AI used as a C2 channel."
+      },
+      "name": "header-critical"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceNetworkEvents\n| where TimeGenerated > ago(30d)\n| where InitiatingProcessAccountName in~ (\"system\", \"network service\", \"local service\") or InitiatingProcessAccountName == \"\"\n| where RemoteUrl has_any (\"openai.com\", \"anthropic.com\", \"cohere.com\", \"claude.ai\", \"perplexity.ai\", \"mistral.ai\", \"groq.com\", \"deepseek.com\", \"huggingface.co\")\n| project TimeGenerated, DeviceName, RemoteUrl, RemoteIP, InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessAccountName\n| sort by TimeGenerated desc",
+        "size": 0,
+        "title": "SYSTEM processes → AI APIs",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "formatters": [
+            {
+              "columnMatch": "InitiatingProcessAccountName",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "contains",
+                    "thresholdValue": "system",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "orange",
+                    "text": "{0}{1}"
+                  }
+                ]
+              }
+            },
+            {
+              "columnMatch": "RemoteUrl",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "redDark",
+                    "text": "{0}{1}"
+                  }
+                ]
+              }
+            }
+          ],
+          "rowLimit": 100,
+          "filter": true
+        }
+      },
+      "name": "query-system-ai"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "---\n## 📡 Network traffic to AI services"
+      },
+      "name": "header-network"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceNetworkEvents\n| where TimeGenerated > ago(30d)\n| where RemoteUrl has_any (\"api.openai.com\", \"api.anthropic.com\", \"cohere.com\", \"mistral.ai\", \"ollama\", \"huggingface.co\", \"perplexity.ai\", \"groq.com\", \"deepseek.com\", \"openrouter.ai\", \"claude.ai\", \"auth.openai.com\")\n| summarize Connections=count() by bin(TimeGenerated, 1d), RemoteUrl",
+        "size": 0,
+        "title": "Connections to AI APIs: trend",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "linechart",
+        "chartSettings": {
+          "xAxis": "TimeGenerated",
+          "yAxis": [
+            "Connections"
+          ],
+          "group": "RemoteUrl",
+          "createOtherGroup": 5
+        }
+      },
+      "name": "query-network-timeline"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceNetworkEvents\n| where TimeGenerated > ago(30d)\n| where RemoteUrl has_any (\"openai.com\", \"anthropic.com\", \"cohere.com\", \"mistral.ai\", \"ollama\", \"perplexity.ai\", \"groq.com\", \"deepseek.com\", \"claude.ai\", \"openrouter.ai\", \"huggingface.co\")\n| extend AIService = case(\n    RemoteUrl has \"openai\", \"OpenAI\",\n    RemoteUrl has \"anthropic\" or RemoteUrl has \"claude\", \"Anthropic/Claude\",\n    RemoteUrl has \"ollama\", \"Ollama (Local)\",\n    RemoteUrl has \"cohere\", \"Cohere\",\n    RemoteUrl has \"perplexity\", \"Perplexity\",\n    RemoteUrl has \"deepseek\", \"DeepSeek\",\n    RemoteUrl has \"groq\", \"Groq\",\n    RemoteUrl has \"openrouter\", \"OpenRouter\",\n    RemoteUrl has \"huggingface\", \"HuggingFace\",\n    \"Other\"\n)\n| summarize Connections=count() by AIService\n| sort by Connections desc",
+        "size": 0,
+        "title": "AI services accessed",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "piechart"
+      },
+      "customWidth": "40",
+      "name": "query-service-distribution"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceNetworkEvents\n| where TimeGenerated > ago(30d)\n| where RemoteUrl has_any (\"api.openai.com\", \"api.anthropic.com\", \"cohere.com\", \"mistral.ai\", \"ollama\", \"perplexity.ai\", \"groq.com\", \"deepseek.com\", \"claude.ai\")\n| summarize Connections=count(), AIServices=dcount(RemoteUrl), LastSeen=max(TimeGenerated) by DeviceName, InitiatingProcessAccountName\n| sort by AIServices desc, Connections desc",
+        "size": 0,
+        "title": "Top devices/users with AI activity",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "formatters": [
+            {
+              "columnMatch": "AIServices",
+              "formatter": 4,
+              "formatOptions": {
+                "palette": "yellowOrangeRed",
+                "min": 0,
+                "max": 10
+              }
+            }
+          ],
+          "rowLimit": 20,
+          "filter": true
+        }
+      },
+      "customWidth": "60",
+      "name": "query-top-devices"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceNetworkEvents\n| where TimeGenerated > ago(30d)\n| where RemoteUrl has_any (\"openai.com\", \"anthropic.com\", \"cohere.com\", \"ollama\", \"perplexity.ai\", \"groq.com\", \"deepseek.com\", \"claude.ai\")\n| summarize Connections=count() by Hour=hourofday(TimeGenerated)\n| sort by Hour asc",
+        "size": 0,
+        "title": "AI activity by hour of day (UTC): off-hours peaks = risk",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "barchart",
+        "chartSettings": {
+          "xAxis": "Hour",
+          "yAxis": [
+            "Connections"
+          ]
+        }
+      },
+      "name": "query-hourly-activity"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "---\n## 📦 AI software inventory"
+      },
+      "name": "header-software"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceProcessEvents\n| where TimeGenerated > ago(30d)\n| where FileName has_any (\"ollama\", \"llama-server\", \"claude\", \"codex\", \"cursor\", \"lmstudio\", \"gpt4all\", \"localai\", \"koboldcpp\", \"windsurf\", \"codeium\", \"jan.exe\", \"chatgpt\")\n    or (FileName == \"vsce-sign.exe\" and ProcessCommandLine has_any (\"anthropic\", \"openai\", \"claude\", \"chatgpt\", \"codeium\", \"cursor\"))\n| extend AITool = case(\n    FileName has \"ollama\" or FileName has \"llama-server\", \"Ollama (local LLM)\",\n    FileName has \"claude\", \"Claude (Anthropic)\",\n    FileName has \"codex\", \"OpenAI Codex\",\n    FileName has \"cursor\", \"Cursor IDE\",\n    FileName has \"lmstudio\", \"LM Studio\",\n    FileName has \"gpt4all\", \"GPT4All\",\n    FileName has \"windsurf\", \"Windsurf IDE\",\n    FileName has \"codeium\", \"Codeium\",\n    FileName has \"jan.exe\", \"Jan AI\",\n    FileName == \"vsce-sign.exe\", \"VS Code AI extension\",\n    FileName\n)\n| summarize Executions=count(), Devices=dcount(DeviceName), Users=dcount(AccountName), LastSeen=max(TimeGenerated), DeviceList=make_set(DeviceName, 20) by AITool\n| sort by Devices desc",
+        "size": 0,
+        "title": "AI software across the fleet",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "formatters": [
+            {
+              "columnMatch": "Status",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "contains",
+                    "thresholdValue": "Unmanaged",
+                    "representation": "orange",
+                    "text": "⚠️ {0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "green",
+                    "text": "✅ {0}{1}"
+                  }
+                ]
+              }
+            },
+            {
+              "columnMatch": "Devices",
+              "formatter": 4,
+              "formatOptions": {
+                "palette": "redGreen",
+                "min": 0,
+                "max": 30
+              }
+            }
+          ],
+          "rowLimit": 50,
+          "filter": true
+        }
+      },
+      "customWidth": "50",
+      "name": "query-software-inventory"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceProcessEvents\n| where TimeGenerated > ago(30d)\n| where FileName has_any (\"ollama\", \"llama-server\", \"claude\", \"codex\", \"cursor\", \"lmstudio\", \"gpt4all\")\n| summarize FirstSeen=min(TimeGenerated), LastSeen=max(TimeGenerated), Executions=count() by DeviceName, FileName, AccountName\n| sort by FirstSeen asc",
+        "size": 0,
+        "title": "AI tool history: first and last run",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "formatters": [
+            {
+              "columnMatch": "Executions",
+              "formatter": 4,
+              "formatOptions": {
+                "palette": "yellowOrangeRed",
+                "min": 0,
+                "max": 50
+              }
+            }
+          ],
+          "rowLimit": 50,
+          "filter": true
+        }
+      },
+      "customWidth": "50",
+      "name": "query-ai-tool-history"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "---\n## ⚙️ AI processes: executions and command lines"
+      },
+      "name": "header-processes"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceProcessEvents\n| where TimeGenerated > ago(30d)\n| where FileName in~ (\"ollama.exe\", \"llama-server.exe\")\n| project TimeGenerated, DeviceName, AccountName, FileName, ProcessCommandLine\n| sort by TimeGenerated desc",
+        "size": 0,
+        "title": "Ollama: model operations (pull, serve, run)",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "rowLimit": 50,
+          "filter": true
+        }
+      },
+      "customWidth": "50",
+      "name": "query-ollama-ops"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceProcessEvents\n| where TimeGenerated > ago(30d)\n| where FileName in~ (\"claude.exe\", \"codex.exe\", \"openai.exe\", \"gemini.exe\", \"aider.exe\")\n| project TimeGenerated, DeviceName, AccountName, FileName, ProcessCommandLine, InitiatingProcessFileName\n| sort by TimeGenerated desc",
+        "size": 0,
+        "title": "AI CLIs: claude.exe, codex.exe, openai.exe",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "rowLimit": 50,
+          "filter": true
+        }
+      },
+      "customWidth": "50",
+      "name": "query-ai-cli"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceProcessEvents\n| where TimeGenerated > ago(30d)\n| where InitiatingProcessFileName has_any (\"claude.exe\", \"codex.exe\", \"ollama.exe\")\n| where FileName in~ (\"rg.exe\", \"ripgrep.exe\", \"cmd.exe\", \"powershell.exe\", \"wscript.exe\", \"cscript.exe\")\n| project TimeGenerated, DeviceName, AccountName, InitiatingProcessFileName, FileName, ProcessCommandLine\n| sort by TimeGenerated desc",
+        "size": 0,
+        "title": "⚠️ Child processes launched by AI tools (system access)",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "formatters": [
+            {
+              "columnMatch": "FileName",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "contains",
+                    "thresholdValue": "cmd",
+                    "representation": "orange",
+                    "text": "🔴 {0}{1}"
+                  },
+                  {
+                    "operator": "contains",
+                    "thresholdValue": "powershell",
+                    "representation": "orange",
+                    "text": "🔴 {0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "yellow",
+                    "text": "{0}{1}"
+                  }
+                ]
+              }
+            }
+          ],
+          "rowLimit": 50,
+          "filter": true
+        }
+      },
+      "name": "query-ai-child-processes"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "---\n## 🔄 VS Code: AI extensions installed and updated"
+      },
+      "name": "header-vscode"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceProcessEvents\n| where TimeGenerated > ago(30d)\n| where FileName =~ \"vsce-sign.exe\"\n| where ProcessCommandLine has_any (\"anthropic\", \"openai\", \"claude\", \"chatgpt\", \"saoudrizwan\", \"codeium\", \"tabnine\", \"continue\", \"copilot\", \"cursor\")\n| extend ExtensionRaw = extract(@\"CachedExtensionVSIXs\\\\([^\\\\]+)\", 1, ProcessCommandLine)\n| extend Publisher = extract(@\"^([^\\.]+)\\..*\", 1, ExtensionRaw)\n| extend ExtShortName = extract(@\"^[^\\.]+\\.([^-]+)-\", 1, ExtensionRaw)\n| summarize Updates=count(), LastUpdate=max(TimeGenerated) by DeviceName, AccountName, Publisher, ExtShortName\n| sort by Updates desc",
+        "size": 0,
+        "title": "AI extensions in VS Code: automatic updates",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "formatters": [
+            {
+              "columnMatch": "Updates",
+              "formatter": 4,
+              "formatOptions": {
+                "palette": "yellowOrangeRed",
+                "min": 0,
+                "max": 30
+              }
+            }
+          ],
+          "rowLimit": 50,
+          "filter": true
+        }
+      },
+      "customWidth": "60",
+      "name": "query-vscode-extensions"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceProcessEvents\n| where TimeGenerated > ago(30d)\n| where FileName =~ \"vsce-sign.exe\"\n| where ProcessCommandLine has_any (\"anthropic\", \"openai\", \"claude\", \"chatgpt\", \"saoudrizwan\", \"codeium\", \"tabnine\", \"continue\", \"copilot\", \"cursor\")\n| extend Publisher = extract(@\"CachedExtensionVSIXs\\\\([^\\.]+)\", 1, ProcessCommandLine)\n| summarize Updates=count() by Publisher\n| sort by Updates desc",
+        "size": 0,
+        "title": "Extensions by publisher",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "piechart"
+      },
+      "customWidth": "40",
+      "name": "query-vscode-ext-pie"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "---\n## 👤 Risk profile per user"
+      },
+      "name": "header-users"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "let netAI = DeviceNetworkEvents\n    | where TimeGenerated > ago(30d)\n    | where RemoteUrl has_any (\"openai.com\", \"anthropic.com\", \"cohere.com\", \"mistral.ai\", \"ollama\", \"huggingface.co\", \"perplexity.ai\", \"groq.com\", \"deepseek.com\", \"together.ai\", \"openrouter.ai\")\n    | project DeviceName, User=InitiatingProcessAccountName, Signal=RemoteUrl;\nlet procAI = DeviceProcessEvents\n    | where TimeGenerated > ago(30d)\n    | where FileName has_any (\"ollama\", \"claude\", \"codex\", \"cursor\", \"lmstudio\", \"gpt4all\", \"llama-server\")\n    | project DeviceName, User=AccountName, Signal=FileName;\nunion netAI, procAI\n| where isnotempty(User) and User !in~ (\"system\", \"\")\n| summarize DistinctSignals=dcount(Signal), Devices=dcount(DeviceName) by User\n| sort by DistinctSignals desc\n| take 20",
+        "size": 0,
+        "title": "Top users by number of different AI tools",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "barchart",
+        "chartSettings": {
+          "xAxis": "User",
+          "yAxis": [
+            "DistinctSignals"
+          ]
+        }
+      },
+      "customWidth": "50",
+      "name": "query-user-risk-chart"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "let netAI = DeviceNetworkEvents\n    | where TimeGenerated > ago(30d)\n    | where RemoteUrl has_any (\"openai.com\", \"anthropic.com\", \"cohere.com\", \"mistral.ai\", \"ollama\", \"huggingface.co\", \"perplexity.ai\", \"groq.com\", \"deepseek.com\", \"together.ai\", \"openrouter.ai\")\n    | project DeviceName, User=InitiatingProcessAccountName, Signal=RemoteUrl;\nlet procAI = DeviceProcessEvents\n    | where TimeGenerated > ago(30d)\n    | where FileName has_any (\"ollama\", \"claude\", \"codex\", \"cursor\", \"lmstudio\", \"gpt4all\", \"llama-server\")\n    | project DeviceName, User=AccountName, Signal=FileName;\nunion netAI, procAI\n| where isnotempty(User) and User !in~ (\"system\", \"\")\n| summarize DistinctSignals=dcount(Signal), Signals=make_set(Signal, 15), Devices=dcount(DeviceName) by User\n| sort by DistinctSignals desc\n| take 20",
+        "size": 0,
+        "title": "AI tools per user",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "formatters": [
+            {
+              "columnMatch": "DistinctSignals",
+              "formatter": 4,
+              "formatOptions": {
+                "palette": "yellowOrangeRed",
+                "min": 0,
+                "max": 15
+              }
+            }
+          ],
+          "rowLimit": 20,
+          "filter": true
+        }
+      },
+      "customWidth": "50",
+      "name": "query-user-risk-table"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "---\n## 🖼️ CUDA libraries: GPU acceleration for local AI"
+      },
+      "name": "header-dlls"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceImageLoadEvents\n| where TimeGenerated > ago(30d)\n| where FileName has_any (\"cublas64\", \"cudnn64\", \"nvcuda.dll\", \"nvrtc64\", \"cusolver64\", \"curand64\", \"cufft64\", \"cusparse64\", \"onnxruntime\", \"torch_cpu\", \"libtorch\", \"caffe2_nvrtc\")\n| where not (InitiatingProcessFileName has_any (\"game\", \"unity\", \"unreal\", \"blender\", \"resolve\", \"premiere\", \"photoshop\", \"maya\"))\n| summarize Loads=count(), Processes=make_set(InitiatingProcessFileName, 10), LastSeen=max(TimeGenerated) by DeviceName, FileName, InitiatingProcessAccountName\n| sort by Loads desc",
+        "size": 0,
+        "title": "CUDA / ONNX / PyTorch DLLs loaded by AI processes",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "formatters": [
+            {
+              "columnMatch": "Loads",
+              "formatter": 4,
+              "formatOptions": {
+                "palette": "yellowOrangeRed",
+                "min": 0,
+                "max": 50
+              }
+            }
+          ],
+          "rowLimit": 50,
+          "filter": true
+        }
+      },
+      "name": "query-cuda-dlls"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "---\n## 💻 Breakdown by device group"
+      },
+      "name": "header-device"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "let aiDevices = DeviceNetworkEvents\n    | where TimeGenerated > ago(30d)\n    | where RemoteUrl has_any (\"openai.com\", \"anthropic.com\", \"cohere.com\", \"mistral.ai\", \"ollama\", \"huggingface.co\", \"perplexity.ai\", \"groq.com\", \"deepseek.com\")\n    | distinct DeviceId;\nDeviceInfo\n| summarize arg_max(TimeGenerated, *) by DeviceId\n| where DeviceId in (aiDevices)\n| summarize Devices=dcount(DeviceId), DeviceList=make_set(DeviceName, 20) by MachineGroup, OSPlatform\n| sort by Devices desc",
+        "size": 0,
+        "title": "Devices with AI activity by device group",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "formatters": [
+            {
+              "columnMatch": "Devices",
+              "formatter": 4,
+              "formatOptions": {
+                "palette": "yellowOrangeRed",
+                "min": 0,
+                "max": 20
+              }
+            }
+          ],
+          "rowLimit": 30,
+          "filter": true
+        }
+      },
+      "customWidth": "60",
+      "name": "query-device-groups"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "let aiDevices = DeviceNetworkEvents\n    | where TimeGenerated > ago(30d)\n    | where RemoteUrl has_any (\"openai.com\", \"anthropic.com\", \"cohere.com\", \"mistral.ai\", \"ollama\", \"huggingface.co\", \"perplexity.ai\", \"groq.com\", \"deepseek.com\")\n    | distinct DeviceId;\nDeviceInfo\n| summarize arg_max(TimeGenerated, *) by DeviceId\n| where DeviceId in (aiDevices)\n| summarize Devices=dcount(DeviceId) by MachineGroup\n| sort by Devices desc",
+        "size": 0,
+        "title": "AI devices by group",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "piechart"
+      },
+      "customWidth": "40",
+      "name": "query-device-groups-pie"
+    }
+  ],
+  "styleSettings": {
+    "paddingStyle": "wide",
+    "spacingStyle": "wide"
+  },
+  "$schema": "https://github.com/microsoft/Application-Insights-Workbooks/blob/master/schema/workbook.json"
+}

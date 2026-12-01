@@ -1,0 +1,658 @@
+{
+  "version": "Notebook/1.0",
+  "items": [
+    {
+      "type": 9,
+      "content": {
+        "version": "KqlParameterItem/1.0",
+        "parameters": [
+          {
+            "id": "param-timerange",
+            "version": "KqlParameterItem/1.0",
+            "name": "TimeRange",
+            "label": "Time range",
+            "type": 4,
+            "value": {
+              "durationMs": 2592000000
+            },
+            "typeSettings": {
+              "selectableValues": [
+                {
+                  "durationMs": 86400000
+                },
+                {
+                  "durationMs": 604800000
+                },
+                {
+                  "durationMs": 2592000000
+                },
+                {
+                  "durationMs": 7776000000
+                }
+              ],
+              "allowCustom": true
+            },
+            "timeContext": {
+              "durationMs": 86400000
+            }
+          }
+        ],
+        "style": "pills",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces"
+      },
+      "name": "parameters"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "# 🕵️ AI apps in your environment: everything we can see\n**Source:** `DeviceNetworkEvents` (MDE). Apps: ChatGPT · OpenAI · Anthropic Claude · GitHub Copilot · Cursor · OpenRouter · Ollama · Cline\n\n> ⚠️ **Note:** traffic volume (MB) is only available once **Cloud Discovery** (the `McasShadowItReporting` table) is flowing. Until then this workbook uses `DeviceNetworkEvents` as the source, showing real network connections you already have.\n\n> ✏️ The **MDCA status** column and the **Blocked apps** section use a hardcoded list (ChatGPT/Claude sanctioned, Ollama/Cline blocked). Edit the `case()` statements to match what's sanctioned and unsanctioned in *your* Defender for Cloud Apps catalog."
+      },
+      "name": "title-text"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "---\n## 📊 Summary: AI apps detected in the environment"
+      },
+      "name": "header-summary"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceNetworkEvents\n| where TimeGenerated > ago(30d)\n| where RemoteUrl has_any (\"chatgpt.com\", \"api.openai.com\", \"auth.openai.com\", \"api.anthropic.com\", \"claude.ai\", \"copilot.github.com\", \"api.githubcopilot.com\", \"cursor.sh\", \"openrouter.ai\", \"ollama.com\", \"ollama.ai\", \"cline.bot\")\n| extend AIApp = case(\n    RemoteUrl has \"openai\" or RemoteUrl has \"chatgpt\", \"ChatGPT/OpenAI\",\n    RemoteUrl has \"anthropic\" or RemoteUrl has \"claude\", \"Anthropic Claude\",\n    RemoteUrl has \"githubcopilot\" or RemoteUrl has \"copilot.github\", \"GitHub Copilot\",\n    RemoteUrl has \"cursor.sh\", \"Cursor IDE\",\n    RemoteUrl has \"openrouter\", \"OpenRouter\",\n    RemoteUrl has \"ollama\", \"Ollama\",\n    RemoteUrl has \"cline.bot\", \"Cline\",\n    RemoteUrl)\n| summarize Value=dcount(AIApp)\n| extend Title = \"Distinct AI apps\"",
+        "size": 4,
+        "title": "🤖 Apps detected",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "tiles",
+        "tileSettings": {
+          "titleContent": {
+            "columnMatch": "Title",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Value",
+            "formatter": 12,
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 0
+              }
+            }
+          },
+          "showBorder": true,
+          "size": "auto"
+        }
+      },
+      "customWidth": "20",
+      "name": "kpi-apps"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceNetworkEvents\n| where TimeGenerated > ago(30d)\n| where RemoteUrl has_any (\"chatgpt.com\", \"api.openai.com\", \"api.anthropic.com\", \"claude.ai\", \"cursor.sh\", \"openrouter.ai\", \"ollama.com\", \"ollama.ai\", \"cline.bot\")\n| summarize Value=dcount(DeviceName)\n| extend Title = \"Active devices\"",
+        "size": 4,
+        "title": "🖥️ Devices",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "tiles",
+        "tileSettings": {
+          "titleContent": {
+            "columnMatch": "Title",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Value",
+            "formatter": 12,
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 0
+              }
+            }
+          },
+          "showBorder": true,
+          "size": "auto"
+        }
+      },
+      "customWidth": "20",
+      "name": "kpi-devices"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceNetworkEvents\n| where TimeGenerated > ago(30d)\n| where RemoteUrl has_any (\"chatgpt.com\", \"api.openai.com\", \"api.anthropic.com\", \"claude.ai\", \"cursor.sh\", \"openrouter.ai\", \"ollama.com\", \"ollama.ai\", \"cline.bot\")\n| summarize Value=dcount(InitiatingProcessAccountName)\n| extend Title = \"Distinct users\"",
+        "size": 4,
+        "title": "👤 Users",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "tiles",
+        "tileSettings": {
+          "titleContent": {
+            "columnMatch": "Title",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Value",
+            "formatter": 12,
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 0
+              }
+            }
+          },
+          "showBorder": true,
+          "size": "auto"
+        }
+      },
+      "customWidth": "20",
+      "name": "kpi-users"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceNetworkEvents\n| where TimeGenerated > ago(30d)\n| where RemoteUrl has_any (\"chatgpt.com\", \"api.openai.com\", \"api.anthropic.com\", \"claude.ai\", \"cursor.sh\", \"openrouter.ai\", \"ollama.com\", \"ollama.ai\", \"cline.bot\")\n| summarize Value=count()\n| extend Title = \"Total connections\"",
+        "size": 4,
+        "title": "🔗 Total connections",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "tiles",
+        "tileSettings": {
+          "titleContent": {
+            "columnMatch": "Title",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Value",
+            "formatter": 12,
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 0
+              }
+            }
+          },
+          "showBorder": true,
+          "size": "auto"
+        }
+      },
+      "customWidth": "20",
+      "name": "kpi-conns"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceNetworkEvents\n| where TimeGenerated > ago(30d)\n| where RemoteUrl has_any (\"ollama.com\", \"ollama.ai\", \"cline.bot\")\n| summarize Value=dcount(DeviceName)\n| extend Title = \"Devices with a blocked app\"",
+        "size": 4,
+        "title": "🚫 With a blocked app",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "tiles",
+        "tileSettings": {
+          "titleContent": {
+            "columnMatch": "Title",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Value",
+            "formatter": 12,
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 0
+              }
+            }
+          },
+          "showBorder": true,
+          "size": "auto"
+        }
+      },
+      "customWidth": "20",
+      "name": "kpi-blocked"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "---\n## 📈 Activity per AI app"
+      },
+      "name": "header-charts"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceNetworkEvents\n| where TimeGenerated > ago(30d)\n| where RemoteUrl has_any (\"chatgpt.com\", \"api.openai.com\", \"auth.openai.com\", \"files.openai.com\", \"api.anthropic.com\", \"claude.ai\", \"downloads.claude.ai\", \"api.githubcopilot.com\", \"copilot.github.com\", \"cursor.sh\", \"openrouter.ai\", \"ollama.com\", \"ollama.ai\", \"registry.ollama.ai\", \"cline.bot\")\n| extend AIApp = case(\n    RemoteUrl has \"openai\" or RemoteUrl has \"chatgpt\", \"ChatGPT / OpenAI\",\n    RemoteUrl has \"anthropic\" or RemoteUrl has \"claude\", \"Anthropic Claude\",\n    RemoteUrl has \"githubcopilot\" or RemoteUrl has \"copilot.github\", \"GitHub Copilot\",\n    RemoteUrl has \"cursor.sh\", \"Cursor IDE\",\n    RemoteUrl has \"openrouter\", \"OpenRouter\",\n    RemoteUrl has \"ollama\", \"Ollama\",\n    RemoteUrl has \"cline.bot\", \"Cline\",\n    RemoteUrl)\n| extend MDCAStatus = case(\n    AIApp == \"ChatGPT / OpenAI\",  \"✅ Sanctioned\",\n    AIApp == \"Anthropic Claude\",   \"✅ Sanctioned\",\n    AIApp == \"GitHub Copilot\",     \"- Unclassified\",\n    AIApp == \"Cursor IDE\",         \"- Unclassified\",\n    AIApp == \"OpenRouter\",         \"- Unclassified\",\n    AIApp == \"Ollama\",             \"🚫 Blocked\",\n    AIApp == \"Cline\",              \"🚫 Blocked\",\n    \"- Unclassified\")\n| summarize\n    Connections   = count(),\n    Devices = dcount(DeviceName),\n    Users     = dcount(InitiatingProcessAccountName),\n    LastSeen    = max(TimeGenerated)\n    by AIApp, MDCAStatus\n| sort by Connections desc",
+        "size": 0,
+        "title": "Per app: connections, devices, users and MDCA status",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "formatters": [
+            {
+              "columnMatch": "Connections",
+              "formatter": 4,
+              "formatOptions": {
+                "palette": "yellowOrangeRed",
+                "min": 0,
+                "max": 100
+              }
+            },
+            {
+              "columnMatch": "Devices",
+              "formatter": 4,
+              "formatOptions": {
+                "palette": "blue",
+                "min": 0,
+                "max": 10
+              }
+            },
+            {
+              "columnMatch": "MDCAStatus",
+              "formatter": 1
+            }
+          ],
+          "rowLimit": 20,
+          "filter": true
+        }
+      },
+      "customWidth": "60",
+      "name": "query-app-summary"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceNetworkEvents\n| where TimeGenerated > ago(30d)\n| where RemoteUrl has_any (\"chatgpt.com\", \"api.openai.com\", \"auth.openai.com\", \"api.anthropic.com\", \"claude.ai\", \"cursor.sh\", \"openrouter.ai\", \"ollama.com\", \"ollama.ai\", \"cline.bot\")\n| extend AIApp = case(\n    RemoteUrl has \"openai\" or RemoteUrl has \"chatgpt\", \"ChatGPT/OpenAI\",\n    RemoteUrl has \"anthropic\" or RemoteUrl has \"claude\", \"Claude\",\n    RemoteUrl has \"cursor.sh\", \"Cursor\",\n    RemoteUrl has \"openrouter\", \"OpenRouter\",\n    RemoteUrl has \"ollama\", \"Ollama\",\n    RemoteUrl has \"cline.bot\", \"Cline\",\n    RemoteUrl)\n| summarize Connections=count() by AIApp",
+        "size": 0,
+        "title": "Connections by app",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "piechart"
+      },
+      "customWidth": "40",
+      "name": "query-app-pie"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceNetworkEvents\n| where TimeGenerated > ago(30d)\n| where RemoteUrl has_any (\"chatgpt.com\", \"api.openai.com\", \"auth.openai.com\", \"files.openai.com\", \"api.anthropic.com\", \"claude.ai\", \"downloads.claude.ai\", \"cursor.sh\", \"openrouter.ai\", \"ollama.com\", \"ollama.ai\", \"cline.bot\")\n| extend AIApp = case(\n    RemoteUrl has \"openai\" or RemoteUrl has \"chatgpt\", \"ChatGPT/OpenAI\",\n    RemoteUrl has \"anthropic\" or RemoteUrl has \"claude\", \"Anthropic Claude\",\n    RemoteUrl has \"cursor.sh\", \"Cursor IDE\",\n    RemoteUrl has \"openrouter\", \"OpenRouter\",\n    RemoteUrl has \"ollama\", \"Ollama\",\n    RemoteUrl has \"cline.bot\", \"Cline\",\n    RemoteUrl)\n| summarize Connections=count() by AIApp, bin(TimeGenerated, 1d)\n| sort by TimeGenerated asc",
+        "size": 0,
+        "title": "Connections per AI app: trend",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "linechart",
+        "chartSettings": {
+          "xAxis": "TimeGenerated",
+          "yAxis": [
+            "Connections"
+          ],
+          "group": "AIApp",
+          "createOtherGroup": 0
+        }
+      },
+      "name": "query-timeline"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "---\n## 🚫 Blocked apps still in use (Ollama + Cline)\n\n> ⚠️ These apps are marked **Blocked** (unsanctioned) in Defender for Cloud Apps but still have active network connections from the environment."
+      },
+      "name": "header-blocked"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceNetworkEvents\n| where TimeGenerated > ago(30d)\n| where RemoteUrl has_any (\"ollama.com\", \"ollama.ai\", \"registry.ollama.ai\", \"cline.bot\")\n| extend AIApp = case(\n    RemoteUrl has \"ollama\", \"Ollama 🚫\",\n    RemoteUrl has \"cline.bot\", \"Cline 🚫\",\n    RemoteUrl)\n| project TimeGenerated, DeviceName, InitiatingProcessAccountName,\n          RemoteUrl, RemoteIP, AIApp, InitiatingProcessFileName, InitiatingProcessCommandLine\n| sort by TimeGenerated desc",
+        "size": 0,
+        "title": "⚠️ Connections to apps BLOCKED in MDCA",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "formatters": [
+            {
+              "columnMatch": "AIApp",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "contains",
+                    "thresholdValue": "🚫",
+                    "representation": "redDark",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "orange",
+                    "text": "{0}{1}"
+                  }
+                ]
+              }
+            }
+          ],
+          "rowLimit": 100,
+          "filter": true
+        }
+      },
+      "customWidth": "50",
+      "name": "query-blocked-detail"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceNetworkEvents\n| where TimeGenerated > ago(30d)\n| where RemoteUrl has_any (\"ollama.com\", \"ollama.ai\", \"cline.bot\")\n| extend AIApp = case(\n    RemoteUrl has \"ollama\", \"Ollama 🚫\",\n    \"Cline 🚫\")\n| summarize Connections=count() by InitiatingProcessAccountName, AIApp, DeviceName\n| sort by Connections desc",
+        "size": 0,
+        "title": "Users/devices with blocked apps",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "formatters": [
+            {
+              "columnMatch": "Connections",
+              "formatter": 4,
+              "formatOptions": {
+                "palette": "yellowOrangeRed",
+                "min": 0,
+                "max": 50
+              }
+            }
+          ],
+          "rowLimit": 20,
+          "filter": true
+        }
+      },
+      "customWidth": "50",
+      "name": "query-blocked-users"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "---\n## 👤 Activity per user: all apps"
+      },
+      "name": "header-users"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceNetworkEvents\n| where TimeGenerated > ago(30d)\n| where RemoteUrl has_any (\"chatgpt.com\", \"api.openai.com\", \"auth.openai.com\", \"api.anthropic.com\", \"claude.ai\", \"cursor.sh\", \"openrouter.ai\", \"ollama.com\", \"ollama.ai\", \"cline.bot\", \"api.githubcopilot.com\")\n| where isnotempty(InitiatingProcessAccountName)\n| extend AIApp = case(\n    RemoteUrl has \"openai\" or RemoteUrl has \"chatgpt\", \"ChatGPT/OpenAI\",\n    RemoteUrl has \"anthropic\" or RemoteUrl has \"claude\", \"Anthropic Claude\",\n    RemoteUrl has \"githubcopilot\", \"GitHub Copilot\",\n    RemoteUrl has \"cursor.sh\", \"Cursor IDE\",\n    RemoteUrl has \"openrouter\", \"OpenRouter\",\n    RemoteUrl has \"ollama\", \"Ollama\",\n    RemoteUrl has \"cline.bot\", \"Cline\",\n    RemoteUrl)\n| summarize\n    Connections    = count(),\n    DistinctApps = dcount(AIApp),\n    AppsList      = make_set(AIApp, 10),\n    Devices  = dcount(DeviceName),\n    LastSeen     = max(TimeGenerated)\n    by InitiatingProcessAccountName\n| sort by Connections desc\n| take 20",
+        "size": 0,
+        "title": "Top users by connections to AI apps",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "formatters": [
+            {
+              "columnMatch": "Connections",
+              "formatter": 4,
+              "formatOptions": {
+                "palette": "yellowOrangeRed",
+                "min": 0,
+                "max": 100
+              }
+            },
+            {
+              "columnMatch": "DistinctApps",
+              "formatter": 4,
+              "formatOptions": {
+                "palette": "blue",
+                "min": 0,
+                "max": 7
+              }
+            }
+          ],
+          "rowLimit": 20,
+          "filter": true
+        }
+      },
+      "customWidth": "60",
+      "name": "query-user-detail"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceNetworkEvents\n| where TimeGenerated > ago(30d)\n| where RemoteUrl has_any (\"chatgpt.com\", \"api.openai.com\", \"api.anthropic.com\", \"claude.ai\", \"cursor.sh\", \"openrouter.ai\", \"ollama.com\", \"ollama.ai\", \"cline.bot\")\n| where isnotempty(InitiatingProcessAccountName)\n| extend AIApp = case(\n    RemoteUrl has \"openai\" or RemoteUrl has \"chatgpt\", \"ChatGPT/OpenAI\",\n    RemoteUrl has \"anthropic\" or RemoteUrl has \"claude\", \"Claude\",\n    RemoteUrl has \"cursor.sh\", \"Cursor\",\n    RemoteUrl has \"openrouter\", \"OpenRouter\",\n    RemoteUrl has \"ollama\", \"Ollama\",\n    RemoteUrl has \"cline.bot\", \"Cline\",\n    RemoteUrl)\n| summarize Connections=count() by InitiatingProcessAccountName\n| sort by Connections desc\n| take 10",
+        "size": 0,
+        "title": "Top 10 users",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "barchart",
+        "chartSettings": {
+          "xAxis": "InitiatingProcessAccountName",
+          "yAxis": [
+            "Connections"
+          ]
+        }
+      },
+      "customWidth": "40",
+      "name": "query-user-bar"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "---\n## 🖥️ Activity per device"
+      },
+      "name": "header-devices"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceNetworkEvents\n| where TimeGenerated > ago(30d)\n| where RemoteUrl has_any (\"chatgpt.com\", \"api.openai.com\", \"auth.openai.com\", \"api.anthropic.com\", \"claude.ai\", \"cursor.sh\", \"openrouter.ai\", \"ollama.com\", \"ollama.ai\", \"cline.bot\", \"api.githubcopilot.com\")\n| extend AIApp = case(\n    RemoteUrl has \"openai\" or RemoteUrl has \"chatgpt\", \"ChatGPT/OpenAI\",\n    RemoteUrl has \"anthropic\" or RemoteUrl has \"claude\", \"Anthropic Claude\",\n    RemoteUrl has \"githubcopilot\", \"GitHub Copilot\",\n    RemoteUrl has \"cursor.sh\", \"Cursor IDE\",\n    RemoteUrl has \"openrouter\", \"OpenRouter\",\n    RemoteUrl has \"ollama\", \"Ollama\",\n    RemoteUrl has \"cline.bot\", \"Cline\",\n    RemoteUrl)\n| summarize\n    Connections    = count(),\n    DistinctApps = dcount(AIApp),\n    AppsList      = make_set(AIApp, 10),\n    Users      = dcount(InitiatingProcessAccountName),\n    LastSeen     = max(TimeGenerated)\n    by DeviceName\n| sort by Connections desc",
+        "size": 0,
+        "title": "Activity per device: all AI apps",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "formatters": [
+            {
+              "columnMatch": "Connections",
+              "formatter": 4,
+              "formatOptions": {
+                "palette": "yellowOrangeRed",
+                "min": 0,
+                "max": 150
+              }
+            },
+            {
+              "columnMatch": "DistinctApps",
+              "formatter": 4,
+              "formatOptions": {
+                "palette": "blue",
+                "min": 0,
+                "max": 7
+              }
+            }
+          ],
+          "rowLimit": 30,
+          "filter": true
+        }
+      },
+      "name": "query-device-detail"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "---\n## 📡 Network connection details per app"
+      },
+      "name": "header-network"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceNetworkEvents\n| where TimeGenerated > ago(30d)\n| where RemoteUrl has_any (\"chatgpt.com\", \"api.openai.com\", \"auth.openai.com\", \"files.openai.com\", \"api.anthropic.com\", \"claude.ai\", \"downloads.claude.ai\", \"api.githubcopilot.com\", \"copilot.github.com\", \"cursor.sh\", \"openrouter.ai\", \"ollama.com\", \"ollama.ai\", \"registry.ollama.ai\", \"cline.bot\")\n| extend AIApp = case(\n    RemoteUrl has \"openai\" or RemoteUrl has \"chatgpt\", \"ChatGPT/OpenAI\",\n    RemoteUrl has \"anthropic\" or RemoteUrl has \"claude\", \"Anthropic Claude\",\n    RemoteUrl has \"githubcopilot\" or RemoteUrl has \"copilot.github\", \"GitHub Copilot\",\n    RemoteUrl has \"cursor.sh\", \"Cursor IDE\",\n    RemoteUrl has \"openrouter\", \"OpenRouter\",\n    RemoteUrl has \"ollama\", \"Ollama\",\n    RemoteUrl has \"cline.bot\", \"Cline\",\n    RemoteUrl)\n| summarize\n    Connections          = count(),\n    Devices        = dcount(DeviceName),\n    DistinctProcesses   = dcount(InitiatingProcessFileName)\n    by AIApp, RemoteUrl, RemotePort\n| sort by Connections desc",
+        "size": 0,
+        "title": "Network endpoints per AI app: domains and ports",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "formatters": [
+            {
+              "columnMatch": "Connections",
+              "formatter": 4,
+              "formatOptions": {
+                "palette": "yellowOrangeRed",
+                "min": 0,
+                "max": 50
+              }
+            }
+          ],
+          "rowLimit": 50,
+          "filter": true
+        }
+      },
+      "name": "query-network-detail"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "---\n## 📦 AI processes per device and installed tools"
+      },
+      "name": "header-mcas"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DeviceProcessEvents\n| where TimeGenerated > ago(30d)\n| where FileName has_any (\"ollama\", \"llama-server\", \"claude\", \"codex\", \"cursor\", \"lmstudio\", \"gpt4all\", \"chatgpt\") or (FileName == \"vsce-sign.exe\" and ProcessCommandLine has_any (\"anthropic\", \"openai\", \"claude\", \"chatgpt\", \"codeium\", \"cursor\"))\n| extend AITool = case(\n    FileName has \"ollama\" or FileName has \"llama-server\", \"Ollama\",\n    FileName has \"claude\", \"Anthropic Claude\",\n    FileName has \"codex\", \"OpenAI Codex\",\n    FileName has \"cursor\", \"Cursor IDE\",\n    FileName has \"chatgpt\", \"ChatGPT\",\n    FileName == \"vsce-sign.exe\", \"VS Code AI extension\",\n    FileName)\n| summarize\n    Executions    = count(),\n    Devices   = dcount(DeviceName),\n    Users       = dcount(AccountName),\n    FirstSeen     = min(TimeGenerated),\n    LastSeen      = max(TimeGenerated)\n    by AITool\n| sort by Executions desc",
+        "size": 0,
+        "title": "AI tools by executions across the fleet (DeviceProcessEvents)",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "formatters": [
+            {
+              "columnMatch": "UploadMB",
+              "formatter": 4,
+              "formatOptions": {
+                "palette": "yellowOrangeRed",
+                "min": 0,
+                "max": 100
+              }
+            },
+            {
+              "columnMatch": "TotalTrafficMB",
+              "formatter": 4,
+              "formatOptions": {
+                "palette": "blue",
+                "min": 0,
+                "max": 200
+              }
+            }
+          ],
+          "rowLimit": 20,
+          "filter": true
+        }
+      },
+      "customWidth": "60",
+      "name": "query-mcas-apps"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "let procAI = DeviceProcessEvents\n    | where TimeGenerated > ago(30d)\n    | where FileName has_any (\"ollama\", \"llama-server\", \"claude\", \"codex\", \"cursor\", \"lmstudio\", \"gpt4all\")\n    | extend AITool = case(\n        FileName has \"ollama\" or FileName has \"llama-server\", \"Ollama\",\n        FileName has \"claude\", \"Anthropic Claude\",\n        FileName has \"codex\", \"OpenAI Codex\",\n        FileName has \"cursor\", \"Cursor IDE\",\n        FileName)\n    | project DeviceName, User=AccountName, AITool;\nlet netAI = DeviceNetworkEvents\n    | where TimeGenerated > ago(30d)\n    | where RemoteUrl has_any (\"chatgpt.com\", \"api.openai.com\", \"api.anthropic.com\", \"claude.ai\", \"cursor.sh\", \"openrouter.ai\", \"ollama.com\", \"cline.bot\")\n    | extend AITool = case(\n        RemoteUrl has \"openai\" or RemoteUrl has \"chatgpt\", \"ChatGPT/OpenAI\",\n        RemoteUrl has \"anthropic\" or RemoteUrl has \"claude\", \"Anthropic Claude\",\n        RemoteUrl has \"cursor.sh\", \"Cursor IDE\",\n        RemoteUrl has \"openrouter\", \"OpenRouter\",\n        RemoteUrl has \"ollama\", \"Ollama\",\n        RemoteUrl has \"cline.bot\", \"Cline\",\n        RemoteUrl)\n    | project DeviceName, User=InitiatingProcessAccountName, AITool;\nunion procAI, netAI\n| where isnotempty(User) and User !in~ (\"system\", \"\")\n| summarize DistinctTools=dcount(AITool), Tools=make_set(AITool, 10), Connections=count() by User\n| sort by DistinctTools desc, Connections desc\n| take 30",
+        "size": 0,
+        "title": "Full user profile: AI processes + connections (union)",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "formatters": [
+            {
+              "columnMatch": "Upload_MB",
+              "formatter": 4,
+              "formatOptions": {
+                "palette": "yellowOrangeRed",
+                "min": 0,
+                "max": 100
+              }
+            }
+          ],
+          "rowLimit": 100,
+          "filter": true
+        }
+      },
+      "customWidth": "40",
+      "name": "query-mcas-users"
+    }
+  ],
+  "styleSettings": {
+    "paddingStyle": "wide",
+    "spacingStyle": "wide"
+  },
+  "$schema": "https://github.com/microsoft/Application-Insights-Workbooks/blob/master/schema/workbook.json"
+}

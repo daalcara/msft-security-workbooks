@@ -1,0 +1,65 @@
+id: 8590bf8f-dcf1-5a77-bbbf-cf1ec49c898f
+name: Workload ID - Service principal signed in from a new IP
+description: |
+  Detects service principals with a stable history (at least 5 days of prior activity) that successfully
+  authenticate from an IP they hadn't used in the previous 14 days.
+  Can indicate a stolen credential being used. SPs running on cloud infrastructure with dynamic IPs
+  will be noisy: add exclusions by name or IP range as needed.
+severity: Medium
+requiredDataConnectors:
+  - connectorId: AzureActiveDirectory
+    dataTypes:
+      - AADServicePrincipalSignInLogs
+queryFrequency: 1h
+queryPeriod: 14d
+triggerOperator: gt
+triggerThreshold: 0
+status: Available
+tactics:
+  - InitialAccess
+relevantTechniques:
+  - T1078.004
+query: |
+  let lookback = 14d;
+  let detectWindow = 1h;
+  let minPriorDays = 5;
+  AADServicePrincipalSignInLogs
+  | where TimeGenerated > ago(lookback) and ResultType == "0"
+  | summarize FirstSeen=min(TimeGenerated), Logins=count(),
+              Country=take_any(tostring(parse_json(LocationDetails).countryOrRegion))
+      by ServicePrincipalName, ServicePrincipalId, AppId, IPAddress
+  | where FirstSeen > ago(detectWindow)
+  | join kind=inner (
+      AADServicePrincipalSignInLogs
+      | where TimeGenerated between (ago(lookback) .. ago(detectWindow)) and ResultType == "0"
+      | summarize PriorDays=dcount(bin(TimeGenerated, 1d)) by ServicePrincipalId
+  ) on ServicePrincipalId
+  | where PriorDays >= minPriorDays
+  | project FirstSeen, ServicePrincipalName, ServicePrincipalId, AppId, IPAddress, Country, Logins, PriorDays
+entityMappings:
+  - entityType: CloudApplication
+    fieldMappings:
+      - identifier: AppId
+        columnName: AppId
+      - identifier: Name
+        columnName: ServicePrincipalName
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: IPAddress
+alertDetailsOverride:
+  alertDisplayNameFormat: "{{ServicePrincipalName}} signed in from a new IP ({{IPAddress}})"
+  alertDescriptionFormat: "Country: {{Country}}. Days of prior activity: {{PriorDays}}"
+eventGroupingSettings:
+  aggregationKind: AlertPerResult
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: true
+    reopenClosedIncident: false
+    lookbackDuration: 1d
+    matchingMethod: Selected
+    groupByEntities:
+      - CloudApplication
+version: 1.0.0
+kind: Scheduled

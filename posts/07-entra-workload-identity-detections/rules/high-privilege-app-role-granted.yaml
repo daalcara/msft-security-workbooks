@@ -1,0 +1,75 @@
+id: ad1caf32-e67d-5014-9d4e-2539fcaedd30
+name: Workload ID - High-privilege application permission granted to a service principal
+description: |
+  Detects application permissions with write or full-control capability being granted to a service principal
+  (for example Directory.ReadWrite.All, RoleManagement.ReadWrite.Directory, Application.ReadWrite.All
+  or any *.ReadWrite.All / *.FullControl.All permission).
+  These permissions allow privilege escalation with no user in the loop. Validate that the grant is needed
+  and who made it.
+severity: High
+requiredDataConnectors:
+  - connectorId: AzureActiveDirectory
+    dataTypes:
+      - AuditLogs
+queryFrequency: 1h
+queryPeriod: 1h
+triggerOperator: gt
+triggerThreshold: 0
+status: Available
+tactics:
+  - PrivilegeEscalation
+  - Persistence
+relevantTechniques:
+  - T1098.003
+query: |
+  let criticalPermissions = dynamic([
+    "Directory.ReadWrite.All", "RoleManagement.ReadWrite.Directory", "Application.ReadWrite.All",
+    "AppRoleAssignment.ReadWrite.All", "User.ReadWrite.All", "Group.ReadWrite.All", "Mail.ReadWrite",
+    "Files.ReadWrite.All", "Sites.FullControl.All", "Policy.ReadWrite.ConditionalAccess"]);
+  AuditLogs
+  | where OperationName == "Add app role assignment to service principal" and Result == "success"
+  | extend ActorUPN=tostring(InitiatedBy.user.userPrincipalName),
+           ActorApp=tostring(InitiatedBy.app.displayName),
+           ActorIp=coalesce(tostring(InitiatedBy.user.ipAddress), tostring(InitiatedBy.app.ipAddress))
+  | mv-expand T=TargetResources
+  | where tostring(T.type) == "ServicePrincipal"
+  | mv-expand P=T.modifiedProperties
+  | extend Prop=tostring(P.displayName), Val=trim('"', tostring(P.newValue))
+  | where Prop in ("AppRole.Value", "ServicePrincipal.DisplayName", "ServicePrincipal.AppId")
+  | summarize Permission=take_anyif(Val, Prop == "AppRole.Value"),
+              ServicePrincipal=take_anyif(Val, Prop == "ServicePrincipal.DisplayName"),
+              AppId=take_anyif(Val, Prop == "ServicePrincipal.AppId")
+      by CorrelationId, TimeGenerated, ActorUPN, ActorApp, ActorIp
+  | where Permission in (criticalPermissions) or Permission endswith ".ReadWrite.All" or Permission endswith ".FullControl.All"
+  | project TimeGenerated, ActorUPN, ActorApp, ActorIp, ServicePrincipal, AppId, Permission
+entityMappings:
+  - entityType: Account
+    fieldMappings:
+      - identifier: FullName
+        columnName: ActorUPN
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: ActorIp
+  - entityType: CloudApplication
+    fieldMappings:
+      - identifier: AppId
+        columnName: AppId
+      - identifier: Name
+        columnName: ServicePrincipal
+alertDetailsOverride:
+  alertDisplayNameFormat: "Permission {{Permission}} granted to {{ServicePrincipal}}"
+  alertDescriptionFormat: "{{ActorUPN}}{{ActorApp}} granted {{Permission}} to {{ServicePrincipal}} from {{ActorIp}}"
+eventGroupingSettings:
+  aggregationKind: AlertPerResult
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: true
+    reopenClosedIncident: false
+    lookbackDuration: 1d
+    matchingMethod: Selected
+    groupByEntities:
+      - CloudApplication
+version: 1.0.0
+kind: Scheduled

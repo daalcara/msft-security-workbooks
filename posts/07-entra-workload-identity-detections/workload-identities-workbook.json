@@ -1,0 +1,734 @@
+{
+  "version": "Notebook/1.0",
+  "items": [
+    {
+      "type": 1,
+      "content": {
+        "json": "## Workload identities: licensing, hygiene and risk\nNeeds the Microsoft Entra ID diagnostic categories **ServicePrincipalSignInLogs**, **ManagedIdentitySignInLogs** and **AuditLogs** flowing into the selected workspace. Only *home-tenant* (single-tenant) service principals are candidates for a **Workload Identities Premium** license; managed identities don't consume one."
+      },
+      "name": "t-1"
+    },
+    {
+      "type": 9,
+      "content": {
+        "version": "KqlParameterItem/1.0",
+        "parameters": [
+          {
+            "id": "p-2",
+            "version": "KqlParameterItem/1.0",
+            "name": "TimeRange",
+            "label": "Time range",
+            "type": 4,
+            "isRequired": true,
+            "value": {
+              "durationMs": 2592000000
+            },
+            "typeSettings": {
+              "selectableValues": [
+                {
+                  "durationMs": 604800000
+                },
+                {
+                  "durationMs": 1209600000
+                },
+                {
+                  "durationMs": 2592000000
+                },
+                {
+                  "durationMs": 5184000000
+                },
+                {
+                  "durationMs": 7776000000
+                }
+              ],
+              "allowCustom": true
+            },
+            "timeContext": {
+              "durationMs": 86400000
+            }
+          },
+          {
+            "id": "p-3",
+            "version": "KqlParameterItem/1.0",
+            "name": "Workspace",
+            "label": "Log Analytics workspace",
+            "type": 5,
+            "isRequired": true,
+            "multiSelect": true,
+            "quote": "'",
+            "delimiter": ",",
+            "typeSettings": {
+              "resourceTypeFilter": {
+                "microsoft.operationalinsights/workspaces": true
+              },
+              "additionalResourceOptions": [],
+              "showDefault": false
+            },
+            "timeContext": {
+              "durationMs": 86400000
+            },
+            "queryType": 1,
+            "resourceType": "microsoft.resourcegraph/resources",
+            "query": "resources\n| where type =~ 'microsoft.operationalinsights/workspaces'\n| extend wsid=tolower(id)\n| join kind=leftouter (resources | where type =~ 'microsoft.operationsmanagement/solutions' and name startswith 'SecurityInsights(' | project wsid=tolower(tostring(properties.workspaceResourceId)), Sentinel=1) on wsid\n| order by Sentinel desc, name asc\n| project value=id, label=iff(Sentinel == 1, strcat(name, ' · Sentinel'), name), selected=(Sentinel == 1)",
+            "crossComponentResources": [
+              "value::all"
+            ]
+          },
+          {
+            "id": "p-4",
+            "version": "KqlParameterItem/1.0",
+            "name": "selectedTab",
+            "type": 1,
+            "isHiddenWhenLocked": true,
+            "value": "summary"
+          }
+        ],
+        "style": "pills",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces"
+      },
+      "name": "parameters"
+    },
+    {
+      "type": 11,
+      "content": {
+        "version": "LinkItem/1.0",
+        "style": "tabs",
+        "links": [
+          {
+            "id": "l-5",
+            "cellValue": "selectedTab",
+            "linkTarget": "parameter",
+            "linkLabel": "1. Summary",
+            "subTarget": "summary",
+            "style": "link"
+          },
+          {
+            "id": "l-6",
+            "cellValue": "selectedTab",
+            "linkTarget": "parameter",
+            "linkLabel": "2. Inventory & licensing",
+            "subTarget": "inventory",
+            "style": "link"
+          },
+          {
+            "id": "l-7",
+            "cellValue": "selectedTab",
+            "linkTarget": "parameter",
+            "linkLabel": "3. Hygiene",
+            "subTarget": "hygiene",
+            "style": "link"
+          },
+          {
+            "id": "l-8",
+            "cellValue": "selectedTab",
+            "linkTarget": "parameter",
+            "linkLabel": "4. Security",
+            "subTarget": "security",
+            "style": "link"
+          },
+          {
+            "id": "l-9",
+            "cellValue": "selectedTab",
+            "linkTarget": "parameter",
+            "linkLabel": "5. Governance",
+            "subTarget": "governance",
+            "style": "link"
+          }
+        ]
+      },
+      "name": "tabs"
+    },
+    {
+      "type": 12,
+      "content": {
+        "version": "NotebookGroup/1.0",
+        "groupType": "editable",
+        "items": [
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "let sp = AADServicePrincipalSignInLogs\n| where TimeGenerated {TimeRange}\n| summarize Logins=count(), Failures=countif(ResultType!=\"0\"), Total=dcount(ServicePrincipalId),\n            CA=dcountif(ServicePrincipalId, ConditionalAccessStatus in (\"success\",\"failure\")),\n            HomeTenant=dcountif(ServicePrincipalId, AppOwnerTenantId==AADTenantId);\nlet mi = AADManagedIdentitySignInLogs | where TimeGenerated {TimeRange} | summarize MI=dcount(ServicePrincipalId);\nunion\n (sp | project SortOrder=1, Metric=\"Home-tenant SPs (licensable)\", Value=tolong(HomeTenant)),\n (sp | project SortOrder=2, Metric=\"Third-party SPs\", Value=tolong(Total-HomeTenant)),\n (mi | project SortOrder=3, Metric=\"Managed Identities\", Value=tolong(MI)),\n (sp | project SortOrder=4, Metric=\"SPs with CA applied\", Value=tolong(CA)),\n (sp | project SortOrder=5, Metric=\"SP failure rate (%)\", Value=tolong(round(100.0*Failures/Logins,0)))\n| order by SortOrder asc\n| project Metric, Value",
+              "size": 1,
+              "title": "Key indicators",
+              "timeContext": {
+                "durationMs": 2592000000
+              },
+              "timeContextFromParameter": "TimeRange",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": [
+                "{Workspace}"
+              ],
+              "visualization": "tiles",
+              "tileSettings": {
+                "titleContent": {
+                  "columnMatch": "Metric",
+                  "formatter": 1
+                },
+                "leftContent": {
+                  "columnMatch": "Value",
+                  "formatter": 12,
+                  "formatOptions": {
+                    "palette": "auto"
+                  },
+                  "numberFormat": {
+                    "unit": 17,
+                    "options": {
+                      "maximumSignificantDigits": 3,
+                      "maximumFractionDigits": 2
+                    }
+                  }
+                },
+                "showBorder": true
+              }
+            },
+            "name": "q-10"
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "AADServicePrincipalSignInLogs\n| where TimeGenerated {TimeRange}\n| extend Origin = iff(AppOwnerTenantId == AADTenantId, \"Home tenant (single-tenant)\", \"Third-party / multi-tenant\")\n| summarize SPs=dcount(ServicePrincipalId) by Origin",
+              "size": 1,
+              "title": "Service principals by origin",
+              "timeContext": {
+                "durationMs": 2592000000
+              },
+              "timeContextFromParameter": "TimeRange",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": [
+                "{Workspace}"
+              ],
+              "visualization": "piechart"
+            },
+            "customWidth": "50",
+            "name": "q-11"
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "union withsource=SourceTable AADServicePrincipalSignInLogs, AADManagedIdentitySignInLogs\n| where TimeGenerated {TimeRange}\n| summarize Identities=dcount(ServicePrincipalId) by SourceTable, ConditionalAccessStatus",
+              "size": 1,
+              "title": "Conditional Access coverage (identities by status)",
+              "timeContext": {
+                "durationMs": 2592000000
+              },
+              "timeContextFromParameter": "TimeRange",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": [
+                "{Workspace}"
+              ],
+              "visualization": "table"
+            },
+            "customWidth": "50",
+            "name": "q-12"
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "union isfuzzy=true\n  (AADServicePrincipalSignInLogs | extend IdentityType=\"Service Principal\"),\n  (AADManagedIdentitySignInLogs  | extend IdentityType=\"Managed Identity\")\n| where TimeGenerated {TimeRange}\n| summarize Identities=dcount(ServicePrincipalId) by Day=bin(TimeGenerated,1d), IdentityType\n| render timechart",
+              "size": 1,
+              "title": "Active identities per day",
+              "timeContext": {
+                "durationMs": 2592000000
+              },
+              "timeContextFromParameter": "TimeRange",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": [
+                "{Workspace}"
+              ],
+              "visualization": "timechart"
+            },
+            "name": "q-13"
+          }
+        ]
+      },
+      "conditionalVisibility": {
+        "parameterName": "selectedTab",
+        "comparison": "isEqualTo",
+        "value": "summary"
+      },
+      "name": "group-summary"
+    },
+    {
+      "type": 12,
+      "content": {
+        "version": "NotebookGroup/1.0",
+        "groupType": "editable",
+        "items": [
+          {
+            "type": 1,
+            "content": {
+              "json": "### Home-tenant SPs: license candidates\nSorted by activity. `CAStatus = notApplied` means no Conditional Access policy protects that identity today."
+            },
+            "name": "t-14"
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "AADServicePrincipalSignInLogs\n| where TimeGenerated {TimeRange}\n| where AppOwnerTenantId == AADTenantId\n| summarize Logins=count(), LastSeen=max(TimeGenerated), CAStatus=strcat_array(make_set(ConditionalAccessStatus,3), \",\")\n            by ServicePrincipalName, ServicePrincipalId, AppId\n| extend Portal=strcat(\"https://entra.microsoft.com/#view/Microsoft_AAD_IAM/ManagedAppMenuBlade/~/Overview/objectId/\", ServicePrincipalId, \"/appId/\", AppId)\n| order by Logins desc\n| project ServicePrincipalName, Logins, LastSeen, CAStatus, Portal",
+              "size": 1,
+              "title": "Active home-tenant (single-tenant) SPs in the period",
+              "timeContext": {
+                "durationMs": 2592000000
+              },
+              "timeContextFromParameter": "TimeRange",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": [
+                "{Workspace}"
+              ],
+              "visualization": "table",
+              "gridSettings": {
+                "formatters": [
+                  {
+                    "columnMatch": "Portal",
+                    "formatter": 7,
+                    "formatOptions": {
+                      "linkTarget": "Url",
+                      "linkLabel": "Open in Entra"
+                    }
+                  }
+                ],
+                "filter": true
+              }
+            },
+            "name": "q-15"
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "AADServicePrincipalSignInLogs\n| where TimeGenerated {TimeRange}\n| summarize Logins=count(), Failures=countif(ResultType!=\"0\"), IPs=dcount(IPAddress),\n            CredentialType=strcat_array(make_set(ClientCredentialType,3), \",\"), LastSeen=max(TimeGenerated),\n            Origin=any(iff(AppOwnerTenantId==AADTenantId,\"Home tenant\",\"Third-party\"))\n            by ServicePrincipalName, ServicePrincipalId, AppId\n| extend FailureRatePct=round(100.0*Failures/Logins,1), Portal=strcat(\"https://entra.microsoft.com/#view/Microsoft_AAD_IAM/ManagedAppMenuBlade/~/Overview/objectId/\", ServicePrincipalId, \"/appId/\", AppId)\n| order by Logins desc\n| project ServicePrincipalName, Origin, Logins, Failures, FailureRatePct, IPs, CredentialType, LastSeen, Portal",
+              "size": 1,
+              "title": "Full service principal inventory with health",
+              "timeContext": {
+                "durationMs": 2592000000
+              },
+              "timeContextFromParameter": "TimeRange",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": [
+                "{Workspace}"
+              ],
+              "visualization": "table",
+              "gridSettings": {
+                "formatters": [
+                  {
+                    "columnMatch": "FailureRatePct",
+                    "formatter": 18,
+                    "formatOptions": {
+                      "thresholdsOptions": "colors",
+                      "thresholdsGrid": [
+                        {
+                          "operator": "<",
+                          "thresholdValue": "10",
+                          "representation": "green",
+                          "text": "{0}{1}"
+                        },
+                        {
+                          "operator": "<",
+                          "thresholdValue": "50",
+                          "representation": "yellow",
+                          "text": "{0}{1}"
+                        },
+                        {
+                          "operator": "Default",
+                          "representation": "redBright",
+                          "text": "{0}{1}"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "columnMatch": "Portal",
+                    "formatter": 7,
+                    "formatOptions": {
+                      "linkTarget": "Url",
+                      "linkLabel": "Open in Entra"
+                    }
+                  }
+                ],
+                "filter": true
+              }
+            },
+            "name": "q-16"
+          }
+        ]
+      },
+      "conditionalVisibility": {
+        "parameterName": "selectedTab",
+        "comparison": "isEqualTo",
+        "value": "inventory"
+      },
+      "name": "group-inventory"
+    },
+    {
+      "type": 12,
+      "content": {
+        "version": "NotebookGroup/1.0",
+        "groupType": "editable",
+        "items": [
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "union isfuzzy=true AADServicePrincipalSignInLogs, AADManagedIdentitySignInLogs\n| where TimeGenerated > ago(90d)\n| summarize LastSeen=max(TimeGenerated) by ServicePrincipalId\n| extend Days=datetime_diff('day', now(), LastSeen)\n| extend Bucket=case(Days<=30,\"Active (<=30 d)\", Days<=60,\"Inactive 30-60 d\",\"Inactive 60-90 d\")\n| summarize Identities=count() by Bucket",
+              "size": 1,
+              "title": "Identities by activity (fixed 90-day window)",
+              "timeContext": {
+                "durationMs": 2592000000
+              },
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": [
+                "{Workspace}"
+              ],
+              "visualization": "barchart"
+            },
+            "customWidth": "50",
+            "name": "q-17"
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "AADServicePrincipalSignInLogs\n| where TimeGenerated {TimeRange} and ResultType != \"0\"\n| extend Cause=case(\n    ResultType==\"7000222\",\"Expired secret\",\n    ResultType==\"7000215\",\"Invalid secret\",\n    ResultType==\"7000112\",\"Disabled application\",\n    ResultType==\"700027\",\"Invalid assertion signature/certificate\",\n    ResultType==\"700213\",\"Federated credential not found\",\n    ResultType==\"700016\",\"App not found in tenant\",\n    ResultType==\"53003\",\"Blocked by Conditional Access\",\n    strcat(\"Other: \", ResultType))\n| summarize Failures=count(), SPs=dcount(ServicePrincipalId) by ResultType, Cause\n| order by Failures desc",
+              "size": 1,
+              "title": "Failures by cause",
+              "timeContext": {
+                "durationMs": 2592000000
+              },
+              "timeContextFromParameter": "TimeRange",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": [
+                "{Workspace}"
+              ],
+              "visualization": "table"
+            },
+            "customWidth": "50",
+            "name": "q-18"
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "union isfuzzy=true (AADServicePrincipalSignInLogs | extend IdentityType=\"Service Principal\"), (AADManagedIdentitySignInLogs | extend IdentityType=\"Managed Identity\")\n| where TimeGenerated > ago(90d)\n| summarize LastSeen=max(TimeGenerated) by IdentityType, ServicePrincipalId, ServicePrincipalName\n| extend DaysInactive=datetime_diff('day', now(), LastSeen)\n| where DaysInactive > 30\n| project IdentityType, ServicePrincipalName, ServicePrincipalId, LastSeen, DaysInactive\n| order by DaysInactive desc",
+              "size": 1,
+              "title": "Identities inactive for more than 30 days (fixed 90-day window)",
+              "timeContext": {
+                "durationMs": 2592000000
+              },
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": [
+                "{Workspace}"
+              ],
+              "visualization": "table",
+              "gridSettings": {
+                "filter": true
+              }
+            },
+            "name": "q-19"
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "AADServicePrincipalSignInLogs\n| where TimeGenerated {TimeRange}\n| summarize Logins=count(), Failures=countif(ResultType!=\"0\"), ErrorCodes=strcat_array(make_set(ResultType,5), \",\"), IPs=dcount(IPAddress)\n    by ServicePrincipalName, ServicePrincipalId, AppId\n| where Failures > 0\n| extend FailureRatePct=round(100.0*Failures/Logins,1), Portal=strcat(\"https://entra.microsoft.com/#view/Microsoft_AAD_IAM/ManagedAppMenuBlade/~/Overview/objectId/\", ServicePrincipalId, \"/appId/\", AppId)\n| top 15 by Failures desc\n| project ServicePrincipalName, Logins, Failures, FailureRatePct, ErrorCodes, IPs, Portal",
+              "size": 1,
+              "title": "SPs with the most authentication failures",
+              "timeContext": {
+                "durationMs": 2592000000
+              },
+              "timeContextFromParameter": "TimeRange",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": [
+                "{Workspace}"
+              ],
+              "visualization": "table",
+              "gridSettings": {
+                "formatters": [
+                  {
+                    "columnMatch": "FailureRatePct",
+                    "formatter": 18,
+                    "formatOptions": {
+                      "thresholdsOptions": "colors",
+                      "thresholdsGrid": [
+                        {
+                          "operator": "<",
+                          "thresholdValue": "10",
+                          "representation": "green",
+                          "text": "{0}{1}"
+                        },
+                        {
+                          "operator": "<",
+                          "thresholdValue": "50",
+                          "representation": "yellow",
+                          "text": "{0}{1}"
+                        },
+                        {
+                          "operator": "Default",
+                          "representation": "redBright",
+                          "text": "{0}{1}"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "columnMatch": "Portal",
+                    "formatter": 7,
+                    "formatOptions": {
+                      "linkTarget": "Url",
+                      "linkLabel": "Open in Entra"
+                    }
+                  }
+                ],
+                "filter": true
+              }
+            },
+            "name": "q-20"
+          }
+        ]
+      },
+      "conditionalVisibility": {
+        "parameterName": "selectedTab",
+        "comparison": "isEqualTo",
+        "value": "hygiene"
+      },
+      "name": "group-hygiene"
+    },
+    {
+      "type": 12,
+      "content": {
+        "version": "NotebookGroup/1.0",
+        "groupType": "editable",
+        "items": [
+          {
+            "type": 1,
+            "content": {
+              "json": "### Security\nThe new-IPs table compares the last 7 days with the previous 23 (fixed window). For workload identity risk (Identity Protection) you also need the **RiskyServicePrincipals** and **ServicePrincipalRiskEvents** diagnostic categories."
+            },
+            "name": "t-21"
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "let baseline = AADServicePrincipalSignInLogs\n  | where TimeGenerated between (ago(30d) .. ago(7d)) and ResultType==\"0\"\n  | summarize by ServicePrincipalId, IPAddress;\nAADServicePrincipalSignInLogs\n| where TimeGenerated > ago(7d) and ResultType==\"0\"\n| summarize Logins=count(), FirstSeen=min(TimeGenerated),\n            Country=any(tostring(parse_json(LocationDetails).countryOrRegion))\n    by ServicePrincipalName, ServicePrincipalId, IPAddress\n| join kind=leftanti baseline on ServicePrincipalId, IPAddress\n| top 25 by Logins desc\n| project ServicePrincipalName, IPAddress, Country, Logins, FirstSeen",
+              "size": 1,
+              "title": "New IPs in the last 7 days (fixed window)",
+              "timeContext": {
+                "durationMs": 2592000000
+              },
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": [
+                "{Workspace}"
+              ],
+              "visualization": "table",
+              "gridSettings": {
+                "filter": true
+              }
+            },
+            "name": "q-22"
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "AADServicePrincipalSignInLogs\n| where TimeGenerated {TimeRange} and ResultType==\"0\"\n| summarize IPs=dcount(IPAddress), Countries=dcount(tostring(parse_json(LocationDetails).countryOrRegion)), Logins=count()\n    by ServicePrincipalName, ServicePrincipalId\n| where IPs >= 20\n| order by IPs desc",
+              "size": 1,
+              "title": "SPs with 20+ distinct source IPs",
+              "timeContext": {
+                "durationMs": 2592000000
+              },
+              "timeContextFromParameter": "TimeRange",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": [
+                "{Workspace}"
+              ],
+              "visualization": "table",
+              "gridSettings": {
+                "filter": true
+              }
+            },
+            "name": "q-23"
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "union withsource=SourceTable AADServicePrincipalSignInLogs, AADManagedIdentitySignInLogs\n| where TimeGenerated {TimeRange}\n| summarize Identities=dcount(ServicePrincipalId) by SourceTable, ConditionalAccessStatus",
+              "size": 1,
+              "title": "Conditional Access coverage",
+              "timeContext": {
+                "durationMs": 2592000000
+              },
+              "timeContextFromParameter": "TimeRange",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": [
+                "{Workspace}"
+              ],
+              "visualization": "barchart"
+            },
+            "name": "q-24"
+          }
+        ]
+      },
+      "conditionalVisibility": {
+        "parameterName": "selectedTab",
+        "comparison": "isEqualTo",
+        "value": "security"
+      },
+      "name": "group-security"
+    },
+    {
+      "type": 12,
+      "content": {
+        "version": "NotebookGroup/1.0",
+        "groupType": "editable",
+        "items": [
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "AuditLogs\n| where TimeGenerated {TimeRange}\n| where OperationName has \"Certificates and secrets management\" or OperationName has \"Add service principal credentials\"\n| extend Actor=coalesce(tostring(InitiatedBy.user.userPrincipalName), tostring(InitiatedBy.app.displayName)),\n         Target=tostring(TargetResources[0].displayName)\n| project TimeGenerated, OperationName, Result, Actor, Target\n| order by TimeGenerated desc",
+              "size": 1,
+              "title": "Credentials (secrets and certificates) created or changed",
+              "timeContext": {
+                "durationMs": 2592000000
+              },
+              "timeContextFromParameter": "TimeRange",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": [
+                "{Workspace}"
+              ],
+              "visualization": "table",
+              "gridSettings": {
+                "filter": true
+              }
+            },
+            "name": "q-25"
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "AuditLogs\n| where TimeGenerated {TimeRange} and OperationName == \"Add app role assignment to service principal\"\n| mv-expand T=TargetResources\n| where tostring(T.type)==\"ServicePrincipal\"\n| mv-expand P=T.modifiedProperties\n| extend Prop=tostring(P.displayName), Val=trim('\"', tostring(P.newValue))\n| where Prop in (\"AppRole.Value\",\"ServicePrincipal.DisplayName\")\n| summarize Permission=take_anyif(Val, Prop==\"AppRole.Value\"), ServicePrincipal=take_anyif(Val, Prop==\"ServicePrincipal.DisplayName\")\n    by CorrelationId, TimeGenerated\n| project TimeGenerated, ServicePrincipal, Permission\n| order by TimeGenerated desc",
+              "size": 1,
+              "title": "Application permissions granted to service principals",
+              "timeContext": {
+                "durationMs": 2592000000
+              },
+              "timeContextFromParameter": "TimeRange",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": [
+                "{Workspace}"
+              ],
+              "visualization": "table",
+              "gridSettings": {
+                "filter": true
+              }
+            },
+            "name": "q-26"
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "AuditLogs\n| where TimeGenerated {TimeRange}\n| where OperationName in (\"Add app role assignment to service principal\",\"Add delegated permission grant\",\"Consent to application\")\n| extend Actor=coalesce(tostring(InitiatedBy.user.userPrincipalName), tostring(InitiatedBy.app.displayName)),\n         Target=tostring(TargetResources[0].displayName)\n| project TimeGenerated, OperationName, Result, Actor, Target\n| order by TimeGenerated desc",
+              "size": 1,
+              "title": "Consents and permission grants",
+              "timeContext": {
+                "durationMs": 2592000000
+              },
+              "timeContextFromParameter": "TimeRange",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": [
+                "{Workspace}"
+              ],
+              "visualization": "table",
+              "gridSettings": {
+                "filter": true
+              }
+            },
+            "name": "q-27"
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "AuditLogs\n| where TimeGenerated {TimeRange} and OperationName == \"Update conditional access policy\"\n| extend Actor=coalesce(tostring(InitiatedBy.user.userPrincipalName), tostring(InitiatedBy.app.displayName)),\n         Policy=tostring(TargetResources[0].displayName)\n| summarize Changes=count(), LastChange=max(TimeGenerated) by Actor, Policy\n| order by Changes desc",
+              "size": 1,
+              "title": "Conditional Access policy changes",
+              "timeContext": {
+                "durationMs": 2592000000
+              },
+              "timeContextFromParameter": "TimeRange",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": [
+                "{Workspace}"
+              ],
+              "visualization": "table",
+              "gridSettings": {
+                "filter": true
+              }
+            },
+            "name": "q-28"
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "AuditLogs\n| where TimeGenerated {TimeRange} and OperationName == \"Add member to role outside of PIM (permanent)\"\n| extend Actor=coalesce(tostring(InitiatedBy.user.userPrincipalName), tostring(InitiatedBy.app.displayName))\n| project TimeGenerated, Actor, Target=tostring(TargetResources)\n| order by TimeGenerated desc",
+              "size": 1,
+              "title": "Roles assigned outside PIM (permanent)",
+              "timeContext": {
+                "durationMs": 2592000000
+              },
+              "timeContextFromParameter": "TimeRange",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": [
+                "{Workspace}"
+              ],
+              "visualization": "table",
+              "gridSettings": {
+                "filter": true
+              }
+            },
+            "name": "q-29"
+          }
+        ]
+      },
+      "conditionalVisibility": {
+        "parameterName": "selectedTab",
+        "comparison": "isEqualTo",
+        "value": "governance"
+      },
+      "name": "group-governance"
+    }
+  ],
+  "isLocked": false,
+  "fallbackResourceIds": [
+    "Azure Monitor"
+  ],
+  "$schema": "https://github.com/Microsoft/Application-Insights-Workbooks/blob/master/schema/workbook.json"
+}

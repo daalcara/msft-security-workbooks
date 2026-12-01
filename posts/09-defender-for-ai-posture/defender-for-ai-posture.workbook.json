@@ -1,0 +1,471 @@
+{
+  "version": "Notebook/1.0",
+  "items": [
+    {
+      "type": 1,
+      "content": {
+        "json": "# 🛡️ Microsoft Defender for Cloud\n#### AI Services + CSPM\n\n> A workbook focused only on AI Services. Alerts come from Log Analytics; CSPM posture comes from Azure Resource Graph.",
+        "style": "info"
+      },
+      "name": "header"
+    },
+    {
+      "type": 9,
+      "content": {
+        "version": "KqlParameterItem/1.0",
+        "parameters": [
+          {
+            "id": "workspace",
+            "version": "KqlParameterItem/1.0",
+            "name": "Workspace",
+            "label": "🗄️ Workspace",
+            "type": 5,
+            "isRequired": true,
+            "queryType": 1,
+            "resourceType": "microsoft.resourcegraph/resources",
+            "crossComponentResources": [
+              "value::all"
+            ],
+            "query": "resources\n| where type =~ 'microsoft.operationalinsights/workspaces'\n| project value = id, label = name, selected = true, group = resourceGroup"
+          },
+          {
+            "id": "time-range",
+            "version": "KqlParameterItem/1.0",
+            "name": "TimeRange",
+            "label": "📅 Time range",
+            "type": 4,
+            "isRequired": true,
+            "value": {
+              "durationMs": 2592000000
+            },
+            "typeSettings": {
+              "selectableValues": [
+                {
+                  "durationMs": 604800000
+                },
+                {
+                  "durationMs": 2592000000
+                },
+                {
+                  "durationMs": 7776000000
+                }
+              ],
+              "allowCustom": true
+            }
+          }
+        ],
+        "style": "pills"
+      },
+      "name": "parameters"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "## 📊 AI Services alerts"
+      },
+      "name": "alerts-header"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "let aiAlerts = SecurityAlert\n| where TimeGenerated {TimeRange}\n| where ProductName in~ (\"Microsoft Defender for Cloud\", \"Azure Security Center\")\n| where ProductComponentName has \"AIServices\" or AlertName has_any (\"Jailbreak\", \"phishing\", \"ASCII\", \"Reconnaissance\", \"anonymized IP\", \"malicious URL\", \"agent\", \"Foundry\");\nlet total = aiAlerts | summarize Value = count() | project Metric = \"Total alerts\", Value = tostring(Value);\nlet high = aiAlerts | summarize Value = countif(AlertSeverity == \"High\") | project Metric = \"🔴 High\", Value = tostring(Value);\nlet medium = aiAlerts | summarize Value = countif(AlertSeverity == \"Medium\") | project Metric = \"🟠 Medium\", Value = tostring(Value);\nlet low = aiAlerts | summarize Value = countif(AlertSeverity == \"Low\") | project Metric = \"🟡 Low\", Value = tostring(Value);\nlet unresolved = aiAlerts | summarize Value = countif(Status in~ (\"New\", \"Active\", \"InProgress\")) | project Metric = \"⚠️ Open\", Value = tostring(Value);\nunion total, high, medium, low, unresolved",
+        "size": 4,
+        "title": "AI Services KPIs",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "{Workspace}"
+        ],
+        "visualization": "tiles",
+        "tileSettings": {
+          "showBorder": false,
+          "titleContent": {
+            "columnMatch": "Metric",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Value",
+            "formatter": 12,
+            "formatOptions": {
+              "palette": "auto"
+            },
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 0
+              }
+            }
+          }
+        }
+      },
+      "name": "alerts-kpis"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "let aiAlerts = SecurityAlert\n| where TimeGenerated {TimeRange}\n| where ProductName in~ (\"Microsoft Defender for Cloud\", \"Azure Security Center\")\n| where ProductComponentName has \"AIServices\" or AlertName has_any (\"Jailbreak\", \"phishing\", \"ASCII\", \"Reconnaissance\", \"anonymized IP\", \"malicious URL\", \"agent\", \"Foundry\");\naiAlerts\n| summarize Alerts = count() by bin(TimeGenerated, 1d), AlertSeverity\n| order by TimeGenerated asc",
+        "size": 3,
+        "title": "Alert trend by severity",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "{Workspace}"
+        ],
+        "visualization": "linechart",
+        "chartSettings": {
+          "showLegend": true
+        }
+      },
+      "name": "alerts-trend"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "let aiAlerts = SecurityAlert\n| where TimeGenerated {TimeRange}\n| where ProductName in~ (\"Microsoft Defender for Cloud\", \"Azure Security Center\")\n| where ProductComponentName has \"AIServices\" or AlertName has_any (\"Jailbreak\", \"phishing\", \"ASCII\", \"Reconnaissance\", \"anonymized IP\", \"malicious URL\", \"agent\", \"Foundry\");\naiAlerts\n| extend ResourceName = coalesce(CompromisedEntity, tostring(split(CompromisedEntity, \"/\")[-1]))\n| summarize Alerts = count(), High = countif(AlertSeverity == \"High\"), Medium = countif(AlertSeverity == \"Medium\"), Open = countif(Status in~ (\"New\", \"Active\", \"InProgress\")), LastSeen = max(TimeGenerated) by ResourceName\n| order by Alerts desc\n| take 10",
+        "size": 0,
+        "title": "Top 10 affected AI resources",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "{Workspace}"
+        ],
+        "visualization": "table",
+        "gridSettings": {
+          "filter": true,
+          "sortBy": [
+            {
+              "itemKey": "Alerts",
+              "sortOrder": 2
+            }
+          ]
+        }
+      },
+      "name": "alerts-top"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "let aiAlerts = SecurityAlert\n| where TimeGenerated {TimeRange}\n| where ProductName in~ (\"Microsoft Defender for Cloud\", \"Azure Security Center\")\n| where ProductComponentName has \"AIServices\" or AlertName has_any (\"Jailbreak\", \"phishing\", \"ASCII\", \"Reconnaissance\", \"anonymized IP\", \"malicious URL\", \"agent\", \"Foundry\");\naiAlerts\n| where AlertSeverity == \"High\"\n| where Status in~ (\"New\", \"Active\", \"InProgress\")\n| extend ResourceName = coalesce(CompromisedEntity, tostring(split(CompromisedEntity, \"/\")[-1]))\n| project TimeGenerated, AlertName, AlertSeverity, Status, ResourceName, AlertLink\n| order by TimeGenerated desc",
+        "size": 0,
+        "title": "Open High alerts",
+        "noDataMessage": "✅ No open High-severity AI Services alerts in the selected time range.",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "{Workspace}"
+        ],
+        "visualization": "table",
+        "gridSettings": {
+          "filter": true
+        }
+      },
+      "name": "alerts-high"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "## 🧭 AI Services CSPM"
+      },
+      "name": "cspm-header"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "securityresources\n| where type =~ 'microsoft.security/assessments'\n| extend assessmentName = tostring(properties.displayName),\n         resourceId = tostring(coalesce(properties.resourceDetails.Id, properties.resourceDetails.id)),\n         resourceType = tostring(properties.resourceDetails.Source),\n         status = tostring(properties.status.code),\n         severity = tostring(properties.metadata.severity)\n| where resourceId has_any ('/providers/Microsoft.CognitiveServices/accounts/', '/providers/Microsoft.MachineLearningServices/workspaces/', '/providers/Microsoft.Search/searchServices/')\n   or resourceType in~ ('Microsoft.CognitiveServices/accounts', 'Microsoft.MachineLearningServices/workspaces', 'Microsoft.Search/searchServices')\n| summarize Value = count() | project Metric = \"Total recommendations\", Value = tostring(Value)\n",
+        "size": 4,
+        "title": "AI CSPM KPIs",
+        "queryType": 1,
+        "resourceType": "microsoft.resourcegraph/resources",
+        "visualization": "tiles",
+        "tileSettings": {
+          "showBorder": false,
+          "titleContent": {
+            "columnMatch": "Metric",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Value",
+            "formatter": 12,
+            "formatOptions": {
+              "palette": "auto"
+            },
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 0
+              }
+            }
+          }
+        },
+        "crossComponentResources": [
+          "value::all"
+        ]
+      },
+      "name": "cspm-kpi"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "securityresources\n| where type =~ 'microsoft.security/assessments'\n| extend assessmentName = tostring(properties.displayName),\n         resourceId = tostring(coalesce(properties.resourceDetails.Id, properties.resourceDetails.id)),\n         resourceType = tostring(properties.resourceDetails.Source),\n         status = tostring(properties.status.code),\n         severity = tostring(properties.metadata.severity)\n| where resourceId has_any ('/providers/Microsoft.CognitiveServices/accounts/', '/providers/Microsoft.MachineLearningServices/workspaces/', '/providers/Microsoft.Search/searchServices/')\n   or resourceType in~ ('Microsoft.CognitiveServices/accounts', 'Microsoft.MachineLearningServices/workspaces', 'Microsoft.Search/searchServices')\n| summarize Recommendations = count(), High = countif(severity =~ 'High'), Medium = countif(severity =~ 'Medium'), Healthy = countif(status =~ 'Healthy'), Unhealthy = countif(status =~ 'Unhealthy') by assessmentName, resourceType\n| order by Recommendations desc",
+        "size": 0,
+        "title": "AI CSPM recommendations",
+        "noDataMessage": "⚠️ No AI Services CSPM recommendations in the selected scope.",
+        "queryType": 1,
+        "resourceType": "microsoft.resourcegraph/resources",
+        "visualization": "table",
+        "gridSettings": {
+          "filter": true,
+          "sortBy": [
+            {
+              "itemKey": "Recommendations",
+              "sortOrder": 2
+            }
+          ]
+        },
+        "crossComponentResources": [
+          "value::all"
+        ]
+      },
+      "name": "cspm-table"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "securityresources\n| where type =~ 'microsoft.security/assessments'\n| extend assessmentName = tostring(properties.displayName),\n         resourceId = tostring(coalesce(properties.resourceDetails.Id, properties.resourceDetails.id)),\n         resourceType = tostring(properties.resourceDetails.Source),\n         status = tostring(properties.status.code),\n         severity = tostring(properties.metadata.severity)\n| where resourceId has_any ('/providers/Microsoft.CognitiveServices/accounts/', '/providers/Microsoft.MachineLearningServices/workspaces/', '/providers/Microsoft.Search/searchServices/')\n   or resourceType in~ ('Microsoft.CognitiveServices/accounts', 'Microsoft.MachineLearningServices/workspaces', 'Microsoft.Search/searchServices')\n| project assessmentName, severity, status, resourceType, resourceId\n| order by assessmentName asc",
+        "size": 0,
+        "title": "AI CSPM details",
+        "noDataMessage": "⚠️ No data here means there's no AI CSPM posture for this scope.",
+        "queryType": 1,
+        "resourceType": "microsoft.resourcegraph/resources",
+        "visualization": "table",
+        "gridSettings": {
+          "filter": true
+        },
+        "crossComponentResources": [
+          "value::all"
+        ]
+      },
+      "name": "cspm-detail"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "## 🧱 AI Services secure posture"
+      },
+      "name": "posture-header"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "securityresources\n| where type =~ 'microsoft.security/assessments'\n| extend assessmentName = tostring(properties.displayName),\n         resourceId = tostring(coalesce(properties.resourceDetails.Id, properties.resourceDetails.id)),\n         resourceType = tostring(properties.resourceDetails.Source),\n         status = tostring(properties.status.code),\n         severity = tostring(properties.metadata.severity)\n| where resourceId has_any ('/providers/Microsoft.CognitiveServices/accounts/', '/providers/Microsoft.MachineLearningServices/workspaces/', '/providers/Microsoft.Search/searchServices/')\n   or resourceType in~ ('Microsoft.CognitiveServices/accounts', 'Microsoft.MachineLearningServices/workspaces', 'Microsoft.Search/searchServices')\n| summarize Value = count() | project Metric = \"Total assessments\", Value = tostring(Value)\n",
+        "size": 4,
+        "title": "AI secure posture KPIs",
+        "queryType": 1,
+        "resourceType": "microsoft.resourcegraph/resources",
+        "visualization": "tiles",
+        "tileSettings": {
+          "showBorder": false,
+          "titleContent": {
+            "columnMatch": "Metric",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Value",
+            "formatter": 12,
+            "formatOptions": {
+              "palette": "auto"
+            },
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 0
+              }
+            }
+          }
+        },
+        "crossComponentResources": [
+          "value::all"
+        ]
+      },
+      "name": "posture-kpi"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "securityresources\n| where type =~ 'microsoft.security/assessments'\n| extend assessmentName = tostring(properties.displayName),\n         resourceId = tostring(coalesce(properties.resourceDetails.Id, properties.resourceDetails.id)),\n         resourceType = tostring(properties.resourceDetails.Source),\n         status = tostring(properties.status.code),\n         severity = tostring(properties.metadata.severity)\n| where resourceId has_any ('/providers/Microsoft.CognitiveServices/accounts/', '/providers/Microsoft.MachineLearningServices/workspaces/', '/providers/Microsoft.Search/searchServices/')\n   or resourceType in~ ('Microsoft.CognitiveServices/accounts', 'Microsoft.MachineLearningServices/workspaces', 'Microsoft.Search/searchServices')\n| summarize Healthy = countif(status =~ 'Healthy'), Unhealthy = countif(status =~ 'Unhealthy'), High = countif(severity =~ 'High'), Medium = countif(severity =~ 'Medium') by resourceType\n| order by Unhealthy desc",
+        "size": 0,
+        "title": "Posture by resource type",
+        "noDataMessage": "⚠️ No AI Services posture assessments for this scope.",
+        "queryType": 1,
+        "resourceType": "microsoft.resourcegraph/resources",
+        "visualization": "table",
+        "gridSettings": {
+          "filter": true
+        },
+        "crossComponentResources": [
+          "value::all"
+        ]
+      },
+      "name": "posture-summary"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "securityresources\n| where type =~ 'microsoft.security/assessments'\n| extend assessmentName = tostring(properties.displayName),\n         resourceId = tostring(coalesce(properties.resourceDetails.Id, properties.resourceDetails.id)),\n         resourceType = tostring(properties.resourceDetails.Source),\n         status = tostring(properties.status.code),\n         severity = tostring(properties.metadata.severity)\n| where resourceId has_any ('/providers/Microsoft.CognitiveServices/accounts/', '/providers/Microsoft.MachineLearningServices/workspaces/', '/providers/Microsoft.Search/searchServices/')\n   or resourceType in~ ('Microsoft.CognitiveServices/accounts', 'Microsoft.MachineLearningServices/workspaces', 'Microsoft.Search/searchServices')\n| where status =~ 'Unhealthy' or severity =~ 'High'\n| project assessmentName, severity, status, resourceType, resourceId\n| order by severity desc, assessmentName asc",
+        "size": 0,
+        "title": "Most critical AI posture findings",
+        "noDataMessage": "✅ No critical AI posture findings in the selected scope.",
+        "queryType": 1,
+        "resourceType": "microsoft.resourcegraph/resources",
+        "visualization": "table",
+        "gridSettings": {
+          "filter": true
+        },
+        "crossComponentResources": [
+          "value::all"
+        ]
+      },
+      "name": "posture-critical"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "## 📦 AI Services inventory"
+      },
+      "name": "inventory-header"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "Resources\n| where type =~ 'microsoft.cognitiveservices/accounts' or type =~ 'microsoft.machinelearningservices/workspaces' or type =~ 'microsoft.search/searchservices'\n| project name, type, location, resourceGroup, subscriptionId\n| order by type asc, name asc",
+        "size": 0,
+        "title": "AI resource inventory",
+        "queryType": 1,
+        "resourceType": "microsoft.resourcegraph/resources",
+        "visualization": "table",
+        "gridSettings": {
+          "filter": true
+        },
+        "crossComponentResources": [
+          "value::all"
+        ]
+      },
+      "name": "inventory-table"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "resources\n| where id contains '/providers/Microsoft.CognitiveServices/accounts/' or id contains '/providers/Microsoft.MachineLearningServices/workspaces/' or id contains '/providers/Microsoft.Search/searchServices/'\n| extend publicNetworkAccess = tostring(properties.publicNetworkAccess),\n         defaultAction = tostring(properties.networkAcls.defaultAction),\n         identityType = tostring(identity.type),\n         identityPrincipalId = tostring(identity.principalId)\n| project name, type, location, publicNetworkAccess, defaultAction, identityType, identityPrincipalId\n| order by type asc, name asc",
+        "size": 0,
+        "title": "AI network exposure",
+        "noDataMessage": "ℹ️ No network data for these AI resources in the current scope.",
+        "queryType": 1,
+        "resourceType": "microsoft.resourcegraph/resources",
+        "visualization": "table",
+        "gridSettings": {
+          "filter": true
+        },
+        "crossComponentResources": [
+          "value::all"
+        ]
+      },
+      "name": "network-exposure-table"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "resources\n| where id contains '/providers/Microsoft.CognitiveServices/accounts/' or id contains '/providers/Microsoft.MachineLearningServices/workspaces/' or id contains '/providers/Microsoft.Search/searchServices/'\n| extend identityType = tostring(identity.type),\n         identityPrincipalId = tostring(identity.principalId),\n         identityTenantId = tostring(identity.tenantId)\n| where isnotempty(identityType)\n| summarize Resources = count() by identityType, type\n| order by Resources desc",
+        "size": 0,
+        "title": "AI identity coverage",
+        "noDataMessage": "⚠️ None of these AI resources has a managed identity.",
+        "queryType": 1,
+        "resourceType": "microsoft.resourcegraph/resources",
+        "visualization": "table",
+        "gridSettings": {
+          "filter": true
+        },
+        "crossComponentResources": [
+          "value::all"
+        ]
+      },
+      "name": "identity-coverage"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "resources\n| where id contains '/providers/Microsoft.CognitiveServices/accounts/' or id contains '/providers/Microsoft.MachineLearningServices/workspaces/' or id contains '/providers/Microsoft.Search/searchServices/'\n| extend publicNetworkAccess = tostring(properties.publicNetworkAccess),\n         defaultAction = tostring(properties.networkAcls.defaultAction),\n         identityType = tostring(identity.type),\n         identityPrincipalId = tostring(identity.principalId)\n| summarize Resources = count(), Public = countif(publicNetworkAccess =~ 'Enabled' or publicNetworkAccess =~ 'true' or defaultAction =~ 'Allow'), Private = countif(publicNetworkAccess =~ 'Disabled' or publicNetworkAccess =~ 'false' or defaultAction =~ 'Deny'), WithIdentity = countif(isnotempty(identityType)) by type\n| order by Resources desc",
+        "size": 4,
+        "title": "AI secure posture summary",
+        "queryType": 1,
+        "resourceType": "microsoft.resourcegraph/resources",
+        "visualization": "tiles",
+        "tileSettings": {
+          "showBorder": false,
+          "titleContent": {
+            "columnMatch": "type",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Resources",
+            "formatter": 12,
+            "formatOptions": {
+              "palette": "auto"
+            },
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 0
+              }
+            }
+          }
+        },
+        "crossComponentResources": [
+          "value::all"
+        ]
+      },
+      "name": "posture-overview"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "---\n\n### 📋 Notes\n\n* Pick the Log Analytics workspace where Defender for Cloud alerts land.\n* The CSPM sections use Azure Resource Graph and only look at AI resources.\n* If a scope has no data, the section just shows up empty, no errors."
+      },
+      "name": "footer"
+    }
+  ],
+  "$schema": "https://github.com/Microsoft/Application-Insights-Workbooks/blob/master/schema/workbook.json"
+}

@@ -1,0 +1,351 @@
+// ============================================================================
+// Copilot and AI apps in Microsoft 365: CloudAppEvents (Defender for Cloud Apps)
+// Part of "Shadow AI detection" (posts/10-shadow-ai-detection)
+//
+// Hunting queries, not tuned analytics rules. Thresholds, allowlists and time
+// windows are starting points: adjust them to your environment.
+// ============================================================================
+
+// ############################################################################
+// Microsoft 365 Copilot Chat governance  [CloudAppEvents]
+// ############################################################################
+
+// ---- A01 | Users with an anomalous volume of Copilot interactions | Severity: Critical
+// Users whose Copilot interaction count is way above average. Heavy use can mean data
+// exfiltration through prompts, unattended automation or license misuse.
+
+CloudAppEvents
+| where TimeGenerated > ago(30d)
+| where Application == "Microsoft 365 Copilot Chat"
+| where ActionType == "CopilotInteraction"
+| extend CopilotApp = tostring(RawEventData.CopilotEventData.AppHost)
+| summarize
+    Interactions  = count(),
+    ActiveDays    = dcount(bin(TimeGenerated, 1d)),
+    Apps          = make_set(CopilotApp, 10),
+    Countries     = make_set(CountryCode, 5),
+    LastSeen      = max(TimeGenerated)
+    by AccountDisplayName, AccountId
+| extend AvgPerDay = round(toreal(Interactions) / toreal(ActiveDays), 1)
+| where Interactions > 100
+| sort by Interactions desc
+
+// ---- A02 | Autonomous Copilot agents running | Severity: Critical
+// Interactions coming from autonomous Copilot agents (AppHost = "Autonomous"). These agents
+// act without a human in the loop, touching corporate data and running tasks. They need
+// explicit oversight.
+
+CloudAppEvents
+| where TimeGenerated > ago(30d)
+| where Application == "Microsoft 365 Copilot Chat"
+| where ActionType == "CopilotInteraction"
+| extend CopilotApp      = tostring(RawEventData.CopilotEventData.AppHost)
+| extend AgentName       = tostring(RawEventData.CopilotEventData.AgentName)
+| extend ContextFiles    = tostring(RawEventData.CopilotEventData.FilesAccessed)
+| where CopilotApp == "Autonomous"
+| summarize
+    Interactions = count(),
+    FirstSeen    = min(TimeGenerated),
+    LastSeen     = max(TimeGenerated),
+    Agents       = make_set(AgentName, 10),
+    Countries    = make_set(CountryCode, 5),
+    IPs          = make_set(IPAddress, 5)
+    by AccountDisplayName
+| sort by Interactions desc
+
+// ---- A03 | Copilot plugins enabled or disabled by users | Severity: High
+// Copilot plugin configuration changes: enabled, disabled and updated. Third-party plugins can
+// read corporate data and send it outside. Also gives you an inventory of plugins in use.
+
+CloudAppEvents
+| where TimeGenerated > ago(30d)
+| where Application == "Microsoft 365 Copilot Chat"
+| where ActionType in ("EnablePlugin", "DisablePlugin", "UpdatePlugin", "CreatePlugin")
+| extend PluginName    = tostring(ActivityObjects[0].Name)
+| extend PluginId      = tostring(ActivityObjects[0].Id)
+| summarize
+    Changes     = count(),
+    LastChanged = max(TimeGenerated),
+    ActionTypes = make_set(ActionType, 5)
+    by AccountDisplayName, PluginName, CountryCode
+| sort by Changes desc
+
+// ---- A04 | Copilot agents created or modified | Severity: Critical
+// Users creating, modifying or deleting custom Copilot agents. A malicious or misconfigured
+// agent can act on corporate data (SharePoint, Exchange, Teams) with nobody watching.
+
+CloudAppEvents
+| where TimeGenerated > ago(30d)
+| where Application == "Microsoft 365 Copilot Chat"
+| where ActionType in (
+    "CreateCopilotAgent",
+    "UpdateCopilotAgent",
+    "DeleteCopilotAgent",
+    "CreateCopilotforSecurityAgentTrigger",
+    "UpdateTenantSettings"
+)
+| extend AgentName = tostring(ActivityObjects[0].Name)
+| extend AgentId   = tostring(ActivityObjects[0].Id)
+| project
+    TimeGenerated, AccountDisplayName, ActionType,
+    AgentName, AgentId, ObjectName,
+    IPAddress, CountryCode
+| sort by TimeGenerated desc
+
+// ---- A05 | Copilot interactions from unusual countries | Severity: High
+// Copilot use from countries outside your allowed list. Could be account takeover, with the
+// attacker using AI prompts to pull corporate data.
+
+// Set allowedCountries to your organization's countries
+let allowedCountries = dynamic(["ES", "US", "GB", "DE", "FR", "NL", "PT", "IT", "BE", "CH"]);
+CloudAppEvents
+| where TimeGenerated > ago(30d)
+| where Application == "Microsoft 365 Copilot Chat"
+| where ActionType == "CopilotInteraction"
+| where isnotempty(CountryCode)
+| where CountryCode !in (allowedCountries)
+| extend CopilotApp = tostring(RawEventData.CopilotEventData.AppHost)
+| summarize
+    Interactions  = count(),
+    Countries     = make_set(CountryCode, 10),
+    IPs           = make_set(IPAddress, 5),
+    Apps          = make_set(CopilotApp, 5),
+    LastSeen      = max(TimeGenerated)
+    by AccountDisplayName
+| sort by Interactions desc
+
+// ---- A06 | Third-party AI apps connected to the tenant (ThirdPartyCopilot) | Severity: Critical
+// Copilot interactions where the app comes from an external vendor (ThirdPartyCopilot). These
+// apps see the user's M365 context and can send data outside corporate control.
+
+CloudAppEvents
+| where TimeGenerated > ago(30d)
+| where Application == "Microsoft 365 Copilot Chat"
+| where ActionType == "CopilotInteraction"
+| extend CopilotApp  = tostring(RawEventData.CopilotEventData.AppHost)
+| extend AgentName   = tostring(RawEventData.CopilotEventData.AgentName)
+| where CopilotApp == "ThirdPartyCopilot"
+| project
+    TimeGenerated, AccountDisplayName,
+    AgentName, CopilotApp,
+    OAuthAppId, IPAddress, CountryCode,
+    IsAnonymousProxy
+| sort by TimeGenerated desc
+
+
+// ############################################################################
+// Compliance and DLP in an AI context  [CloudAppEvents]
+// ############################################################################
+
+// ---- B01 | Sensitive data shared with AI (DLP match) | Severity: Critical
+// DLP policies firing in the context of AI interactions (Copilot, Exchange). Someone is
+// sending classified info, PII, financial data or other protected content to AI.
+
+CloudAppEvents
+| where TimeGenerated > ago(30d)
+| where ActionType == "DlpRuleMatch"
+| extend PolicyName  = tostring(RawEventData.PolicyDetails[0].PolicyName)
+| extend RuleNames   = tostring(RawEventData.PolicyDetails[0].Rules)
+| extend SensitiveInfoTypes = tostring(RawEventData.SensitiveInfoTypeData)
+| project
+    TimeGenerated, AccountDisplayName,
+    Application, PolicyName, RuleNames,
+    SensitiveInfoTypes,
+    IPAddress, CountryCode,
+    ObjectName
+| sort by TimeGenerated desc
+
+// ---- B02 | Sensitivity labels triggered in an AI context | Severity: High
+// Purview sensitivity labels applied automatically during AI-related activity. Shows how
+// sensitive the data being processed by AI tools is.
+
+CloudAppEvents
+| where TimeGenerated > ago(30d)
+| where ActionType == "AutoSensitivityLabelRuleMatch"
+| extend LabelName    = tostring(RawEventData.LabelName)
+| extend LabelId      = tostring(RawEventData.LabelId)
+| extend SensitiveInfo = tostring(RawEventData.SensitiveInfo)
+| summarize
+    Matches     = count(),
+    Labels      = make_set(LabelName, 10),
+    Users       = dcount(AccountDisplayName),
+    LastSeen    = max(TimeGenerated)
+    by Application, bin(TimeGenerated, 1d)
+| sort by Matches desc
+
+// ---- B03 | AI conversation supervision (Supervision Match) | Severity: High
+// Purview communication compliance policies firing on conversations that involve AI (Copilot
+// in Teams/Exchange). Finds AI conversations with inappropriate content or policy violations.
+
+CloudAppEvents
+| where TimeGenerated > ago(30d)
+| where ActionType == "SupervisionRuleMatch"
+| extend PolicyName     = tostring(RawEventData.SRPolicyMatchDetails.SRPolicyName)
+| extend PolicyId       = tostring(RawEventData.SRPolicyMatchDetails.SRPolicyId)
+| extend Categories     = tostring(RawEventData.SRPolicyMatchDetails.SRRuleMatchDetails)
+| summarize
+    Matches         = count(),
+    Policies        = make_set(PolicyName, 5),
+    LastSeen        = max(TimeGenerated)
+    by AccountDisplayName, Application
+| sort by Matches desc
+
+
+// ############################################################################
+// Security Copilot and AI tools (audit)  [CloudAppEvents]
+// ############################################################################
+
+// ---- C01 | Security Copilot: inventory of tools run | Severity: Medium
+// Inventory of every Security Copilot tool used and who ran it. Lets you audit AI use in the
+// security team and spot unusual use of advanced tools.
+
+CloudAppEvents
+| where TimeGenerated > ago(30d)
+| where ActionType == "SentinelAIToolRunCompleted"
+| extend ToolName    = tostring(RawEventData.ToolName)
+| extend ResultStatus = tostring(RawEventData.ResultStatus)
+| extend PluginName  = tostring(RawEventData.PluginName)
+| summarize
+    Executions   = count(),
+    Tools        = make_set(ToolName, 20),
+    Plugins      = make_set(PluginName, 10),
+    LastSeen     = max(TimeGenerated),
+    FirstSeen    = min(TimeGenerated)
+    by AccountDisplayName, bin(TimeGenerated, 1d)
+| sort by Executions desc
+
+// ---- C02 | AI tools run through a gateway (orchestration) | Severity: High
+// Orchestration actions where AI tools are called through a gateway (Power Automate, Logic
+// Apps, Copilot Studio). This pattern can hide who's really consuming the data in automated
+// flows.
+
+CloudAppEvents
+| where TimeGenerated > ago(30d)
+| where ActionType == "ExecuteToolByGateway"
+| extend ToolName    = tostring(RawEventData.ToolName)
+| extend GatewayApp  = tostring(RawEventData.GatewayApp)
+| extend InputParams = tostring(RawEventData.InputParameters)
+| project
+    TimeGenerated, AccountDisplayName,
+    ToolName, GatewayApp, InputParams,
+    IPAddress, CountryCode, Application,
+    OAuthAppId
+| sort by TimeGenerated desc
+
+// ---- C03 | AIAppInteraction: users on external, uncatalogued AI apps | Severity: High
+// Users interacting with external AI apps through M365 that aren't approved. Shadow AI
+// visibility at the cloud app layer, complementing network-level detection in MDE.
+
+CloudAppEvents
+| where TimeGenerated > ago(30d)
+| where ActionType == "AIAppInteraction"
+| extend AIApp           = tostring(RawEventData.AIApplicationName)
+| extend InteractionType = tostring(RawEventData.InteractionType)
+| extend AIProvider      = tostring(RawEventData.AIProvider)
+| summarize
+    Interactions    = count(),
+    Apps            = make_set(AIApp, 10),
+    InteractionTypes = make_set(InteractionType, 5),
+    Countries       = make_set(CountryCode, 5),
+    LastSeen        = max(TimeGenerated)
+    by AccountDisplayName
+| sort by Interactions desc
+
+
+// ############################################################################
+// Data movement and advanced correlations  [CloudAppEvents + DeviceProcessEvents]
+// ############################################################################
+
+// ---- D01 | Bulk SharePoint/OneDrive uploads followed by heavy Copilot use | Severity: Critical
+// Bulk uploads to SharePoint or OneDrive followed by Copilot use. "Upload the data, then ask
+// Copilot" can be an indirect way to pull information out using Copilot as the middleman.
+
+let uploaders = CloudAppEvents
+| where TimeGenerated > ago(7d)
+| where Application in (
+    "Microsoft SharePoint Online",
+    "Microsoft OneDrive for Business"
+  )
+| where ActionType in ("FileUploaded", "FileUploadedPartial")
+| summarize
+    UploadCount = count(),
+    Files       = make_set(ObjectName, 20)
+    by AccountDisplayName, UploadDate = bin(TimeGenerated, 1d);
+let copilotUsers = CloudAppEvents
+| where TimeGenerated > ago(7d)
+| where Application == "Microsoft 365 Copilot Chat"
+| where ActionType == "CopilotInteraction"
+| summarize
+    CopilotInteractions = count()
+    by AccountDisplayName, CopilotDate = bin(TimeGenerated, 1d);
+uploaders
+| join kind=inner copilotUsers on AccountDisplayName
+| where CopilotDate >= UploadDate
+  and CopilotDate <= UploadDate + 1d
+| where UploadCount > 10
+| project
+    AccountDisplayName,
+    UploadDate, UploadCount, Files,
+    CopilotDate, CopilotInteractions
+| sort by UploadCount desc
+
+// ---- D02 | Bulk SharePoint downloads by heavy Copilot users | Severity: Critical
+// Heavy Copilot users who also bulk-download from SharePoint. They may be using Copilot to
+// find the good documents and then downloading them all.
+
+let heavyCopilotUsers = CloudAppEvents
+| where TimeGenerated > ago(30d)
+| where Application == "Microsoft 365 Copilot Chat"
+| where ActionType == "CopilotInteraction"
+| summarize CopilotCount = count() by AccountDisplayName
+| where CopilotCount > 200;
+CloudAppEvents
+| where TimeGenerated > ago(30d)
+| where Application in (
+    "Microsoft SharePoint Online",
+    "Microsoft OneDrive for Business"
+  )
+| where ActionType in ("FileDownloaded", "FileSyncDownloadedFull")
+| summarize
+    Downloads    = count(),
+    Files        = make_set(ObjectName, 30),
+    DayCount     = dcount(bin(TimeGenerated, 1d))
+    by AccountDisplayName, bin(TimeGenerated, 1d)
+| join kind=inner heavyCopilotUsers on AccountDisplayName
+| where Downloads > 50
+| sort by Downloads desc
+
+// ---- D03 | User with shadow AI (MDE) and active corporate Copilot | Severity: Critical
+// Correlates endpoint shadow AI (MDE) with corporate Copilot use. A user with unapproved local
+// AI tools (Ollama, Claude CLI...) and corporate Copilot is the highest-risk profile:
+// corporate data reachable from both sides.
+
+// Highest-risk profile: endpoint shadow AI + active corporate Copilot
+let shadowAIUsers = DeviceProcessEvents
+| where Timestamp > ago(30d)
+| where FileName has_any (
+    "ollama", "llama-server", "llamafile",
+    "koboldcpp", "lmstudio", "gpt4all",
+    "claude.exe", "codex.exe", "cursor.exe"
+)
+| summarize
+    ShadowAIApps = make_set(FileName, 10),
+    Devices      = make_set(DeviceName, 5),
+    ShadowEvents = count()
+    by tolower(AccountName);
+CloudAppEvents
+| where TimeGenerated > ago(30d)
+| where Application == "Microsoft 365 Copilot Chat"
+| where ActionType == "CopilotInteraction"
+| summarize
+    CopilotInteractions = count(),
+    LastCopilot         = max(TimeGenerated),
+    Countries           = make_set(CountryCode, 5)
+    by tolower(AccountDisplayName)
+| join kind=inner shadowAIUsers
+    on $left.AccountDisplayName == $right.AccountName
+| project
+    AccountDisplayName,
+    CopilotInteractions, LastCopilot, Countries,
+    ShadowAIApps, Devices, ShadowEvents
+| sort by CopilotInteractions desc

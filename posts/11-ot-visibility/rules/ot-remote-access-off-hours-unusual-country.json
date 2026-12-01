@@ -1,0 +1,96 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "workspace": {
+      "type": "String",
+      "metadata": {
+        "description": "Name of the Log Analytics workspace where Microsoft Sentinel is enabled"
+      }
+    },
+    "ruleId": {
+      "type": "String",
+      "defaultValue": "[newGuid()]",
+      "metadata": {
+        "description": "Analytics rule ID (GUID). Leave the default to create a new rule; reuse the same value to update it."
+      }
+    }
+  },
+  "resources": [
+    {
+      "id": "[concat(resourceId('Microsoft.OperationalInsights/workspaces/providers', parameters('workspace'), 'Microsoft.SecurityInsights'),'/alertRules/', parameters('ruleId'))]",
+      "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/', parameters('ruleId'))]",
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "kind": "Scheduled",
+      "apiVersion": "2022-12-01-preview",
+      "properties": {
+        "displayName": "OT - Remote access outside business hours or from an unusual country",
+        "description": "Detects successful sign-ins outside business hours (07:00-19:00 UTC) or from countries not on the allowed list (US and ES by default). Tune 'AllowedCountries' and the hours to your OT environment.",
+        "severity": "Medium",
+        "enabled": true,
+        "query": "let AllowedCountries = dynamic(['US', 'ES']);\nlet WorkStartHour = 7;\nlet WorkEndHour = 19;\nSigninLogs\n| where TimeGenerated > ago(1h)\n| where ResultType == \"0\"\n| extend HourUTC = datetime_part('hour', TimeGenerated)\n| extend OffHours = (HourUTC < WorkStartHour or HourUTC >= WorkEndHour)\n| extend UnusualCountry = Location !in (AllowedCountries)\n| where OffHours or UnusualCountry\n| extend Reason = case(\n    OffHours and UnusualCountry, \"Off hours + unusual country\",\n    OffHours, \"Outside business hours\",\n    UnusualCountry, \"Unusual country\",\n    \"Unknown\")\n| project\n    TimeGenerated,\n    ['User']         = UserPrincipalName,\n    ['Country']      = Location,\n    ['IPAddress']    = IPAddress,\n    ['Application']  = AppDisplayName,\n    ['ConditionalAccess'] = ConditionalAccessStatus,\n    ['OffHours']     = OffHours,\n    ['UnusualCountry']  = UnusualCountry,\n    ['Reason']        = Reason",
+        "queryFrequency": "PT1H",
+        "queryPeriod": "PT1H",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT1H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "InitialAccess",
+          "LateralMovement"
+        ],
+        "techniques": [
+          "T1078",
+          "T1133"
+        ],
+        "alertRuleTemplateName": null,
+        "incidentConfiguration": {
+          "createIncident": true,
+          "groupingConfiguration": {
+            "enabled": true,
+            "reopenClosedIncident": false,
+            "lookbackDuration": "PT1H",
+            "matchingMethod": "Selected",
+            "groupByEntities": [
+              "Account"
+            ],
+            "groupByAlertDetails": [],
+            "groupByCustomDetails": []
+          }
+        },
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        },
+        "entityMappings": [
+          {
+            "entityType": "Account",
+            "fieldMappings": [
+              {
+                "identifier": "FullName",
+                "columnName": "User"
+              }
+            ]
+          },
+          {
+            "entityType": "IP",
+            "fieldMappings": [
+              {
+                "identifier": "Address",
+                "columnName": "IPAddress"
+              }
+            ]
+          }
+        ],
+        "customDetails": {
+          "Reason": "Reason",
+          "Application": "Application",
+          "Country": "Country"
+        },
+        "alertDetailsOverride": {
+          "alertDisplayNameFormat": "Suspicious OT remote access: {{User}} from {{Country}} ({{Reason}})",
+          "alertDescriptionFormat": "{{User}} signed in successfully to {{Application}} from {{Country}} ({{IPAddress}}). Alert reason: {{Reason}}."
+        }
+      }
+    }
+  ]
+}

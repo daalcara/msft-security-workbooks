@@ -1,0 +1,79 @@
+{
+  "version": "Notebook/1.0",
+  "items": [
+    {
+      "type": 1,
+      "content": {
+        "json": "## 🏭 OT visibility workbook\n\nA starter dashboard for OT/ICS environments: alerts by severity, network traffic trend, top sources and destinations, and active high-risk incidents.\n\n**Sources**: SecurityAlert · SecurityIncident · CommonSecurityLog · NetworkAccessTraffic · NetworkAccessAlerts\n\n---"
+      },
+      "name": "text - intro"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "union isfuzzy=true SecurityAlert, NetworkAccessAlerts\n| where TimeGenerated > ago(24h)\n| extend SeverityNorm = coalesce(tostring(Severity), 'Unknown')\n| summarize ['Alerts']=count() by ['Severity']=SeverityNorm\n| order by ['Alerts'] desc\n| render barchart with (title='OT alerts by severity (last 24 h)', xtitle='Severity', ytitle='Alerts')",
+        "size": 1,
+        "title": "🚨 OT alerts by severity",
+        "exportToExcelOptions": "visible",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces"
+      },
+      "name": "query - alert-severity"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "union isfuzzy=true CommonSecurityLog, NetworkAccessTraffic\n| where TimeGenerated > ago(24h)\n| extend NetworkAction = coalesce(tostring(Action), tostring(ConnectionStatus), 'Unknown')\n| summarize\n    ['Total events']=count(),\n    ['Blocked']=countif(NetworkAction in~ ('Denied','Blocked','Closed','Failed')),\n    ['Allowed']=countif(NetworkAction in~ ('Allowed','Open','Active'))\n  by ['Hour']=bin(TimeGenerated, 1h)\n| order by ['Hour'] asc\n| render timechart with (title='OT traffic trend: allowed vs. blocked', xtitle='Hour', ytitle='Events')",
+        "size": 1,
+        "title": "📊 OT network traffic trend (24 h)",
+        "exportToExcelOptions": "visible",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces"
+      },
+      "name": "query - network-trend"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "union isfuzzy=true CommonSecurityLog, NetworkAccessTraffic\n| where TimeGenerated > ago(24h)\n| extend Source = coalesce(tostring(SourceIP), tostring(SourceIp), tostring(UserPrincipalName), 'Unknown')\n| summarize ['Connections']=count() by ['Source']=Source\n| top 10 by ['Connections'] desc\n| render barchart with (title='Top 10 OT sources by connections', xtitle='Source', ytitle='Connections')",
+        "size": 1,
+        "title": "🔍 Top 10 OT sources",
+        "exportToExcelOptions": "visible",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces"
+      },
+      "name": "query - top-sources"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "union isfuzzy=true CommonSecurityLog, NetworkAccessTraffic\n| where TimeGenerated > ago(24h)\n| extend\n    Destination = coalesce(tostring(DestinationIP), tostring(DestinationIp), tostring(DestinationFqdn), tostring(DestinationUrl), 'Unknown'),\n    Port    = coalesce(tostring(DestinationPort), tostring(SourcePort), '-')\n| summarize ['Connections']=count() by ['Destination']=Destination, ['Port']=Port\n| top 20 by ['Connections'] desc",
+        "size": 1,
+        "title": "🎯 Top 20 OT destinations and ports",
+        "exportToExcelOptions": "visible",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces"
+      },
+      "name": "query - top-destinations"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "SecurityIncident\n| where CreatedTime > ago(7d)\n| where Severity in~ ('High','Critical') or Status !~ 'Closed'\n| project\n    ['Created']=CreatedTime,\n    ['Incident #']=IncidentNumber,\n    ['Title']=Title,\n    ['Severity']=Severity,\n    ['Status']=Status,\n    ['Classification']=Classification,\n    ['Reason']=ClassificationReason\n| order by ['Created'] desc",
+        "size": 1,
+        "title": "🗂️ Active / high-risk OT incidents (last 7 days)",
+        "exportToExcelOptions": "visible",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces"
+      },
+      "name": "query - open-incidents"
+    }
+  ],
+  "styleSettings": {},
+  "$schema": "https://github.com/Microsoft/Application-Insights-Workbooks/blob/master/schema/workbook.json"
+}

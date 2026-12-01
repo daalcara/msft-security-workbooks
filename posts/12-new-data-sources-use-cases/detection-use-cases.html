@@ -1,0 +1,2859 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sentinel use cases — New data sources (54 detections)</title>
+<style>
+:root {
+  --bg: #0b1220; --bg2: #111a2e; --card: #16213e; --card2: #1b2748;
+  --txt: #e6ecf5; --muted: #93a3bd; --line: #26324f;
+  --accent: #4da3ff; --accent2: #7c5cff;
+  --crit: #ff4d6d; --high: #ff8a3d; --med: #ffd23f; --low: #59d99a;
+  --r1: #59d99a; --r2: #ffd23f; --r3: #ff8a3d; --r4: #ff4d6d;
+}
+* { box-sizing: border-box; }
+body { margin:0; background:linear-gradient(180deg,#0b1220,#0d1526); color:var(--txt);
+  font-family:'Segoe UI',system-ui,-apple-system,Roboto,Arial,sans-serif; line-height:1.5; }
+a { color:var(--accent); text-decoration:none; }
+.wrap { max-width:1180px; margin:0 auto; padding:24px; }
+header.top { background:linear-gradient(120deg,#132244,#1a1440); border:1px solid var(--line);
+  border-radius:16px; padding:28px 30px; margin-bottom:22px; }
+header.top h1 { margin:0 0 6px; font-size:26px; }
+header.top .sub { color:var(--muted); font-size:15px; }
+.badges { display:flex; gap:10px; flex-wrap:wrap; margin-top:16px; }
+.badge { background:var(--card); border:1px solid var(--line); border-radius:20px;
+  padding:6px 14px; font-size:13px; color:var(--txt); }
+.badge b { color:var(--accent); }
+.grid2 { display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-bottom:22px; }
+.panel { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px 20px; }
+.panel h2 { margin:0 0 12px; font-size:16px; color:var(--accent); }
+.toc-item { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:9px;
+  border:1px solid transparent; }
+.toc-item:hover { background:var(--card2); border-color:var(--line); }
+.toc-code { font-family:ui-monospace,Consolas,monospace; font-size:12px; background:var(--bg2);
+  border:1px solid var(--line); border-radius:6px; padding:2px 7px; color:var(--accent); min-width:46px; text-align:center; }
+.toc-name { flex:1; font-size:14px; }
+.toc-n { color:var(--muted); font-size:13px; }
+.legend-row { display:flex; align-items:flex-start; gap:10px; margin-bottom:9px; font-size:13.5px; color:var(--muted); }
+.legend-row span:last-child { padding-top:2px; }
+.controls { position:sticky; top:0; z-index:20; background:rgba(11,18,32,.92);
+  backdrop-filter:blur(8px); border:1px solid var(--line); border-radius:12px;
+  padding:12px 14px; margin-bottom:22px; display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+.controls input[type=search] { flex:1; min-width:220px; background:var(--bg2); border:1px solid var(--line);
+  color:var(--txt); border-radius:9px; padding:9px 12px; font-size:14px; }
+.controls select { background:var(--bg2); border:1px solid var(--line); color:var(--txt);
+  border-radius:9px; padding:9px 10px; font-size:14px; }
+.controls .res { color:var(--muted); font-size:13px; margin-left:auto; }
+.source-section { margin-bottom:30px; }
+.source-header { display:flex; align-items:center; gap:12px; margin:26px 0 6px;
+  padding-bottom:8px; border-bottom:2px solid var(--line); }
+.source-header h2 { margin:0; font-size:20px; }
+.count-pill { background:var(--accent); color:#04101f; font-weight:600; font-size:12px;
+  border-radius:20px; padding:3px 11px; }
+.source-meta { display:grid; grid-template-columns:1fr; gap:6px; background:var(--card2);
+  border:1px solid var(--line); border-radius:11px; padding:12px 15px; margin:10px 0 16px; }
+.source-meta .k { color:var(--muted); font-size:12px; display:block; text-transform:uppercase; letter-spacing:.03em; }
+.source-meta .v { font-size:13.5px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:13px;
+  margin-bottom:12px; overflow:hidden; }
+.card-head { display:flex; justify-content:space-between; align-items:center;
+  padding:14px 17px; cursor:pointer; gap:12px; }
+.card-head:hover { background:var(--card2); }
+.card-head-left { display:flex; align-items:center; gap:12px; flex:1; min-width:0; }
+.cid { font-family:ui-monospace,Consolas,monospace; font-size:12.5px; color:var(--accent);
+  background:var(--bg2); border:1px solid var(--line); border-radius:6px; padding:3px 9px; white-space:nowrap; }
+.ctitle { font-size:15px; font-weight:600; }
+.card-head-right { display:flex; align-items:center; gap:8px; }
+.chip { font-size:11.5px; font-weight:700; border-radius:20px; padding:3px 10px; white-space:nowrap; }
+.sev-critical { background:rgba(255,77,109,.16); color:var(--crit); border:1px solid var(--crit); }
+.sev-high { background:rgba(255,138,61,.15); color:var(--high); border:1px solid var(--high); }
+.sev-medium { background:rgba(255,210,63,.14); color:var(--med); border:1px solid var(--med); }
+.sev-low { background:rgba(89,217,154,.14); color:var(--low); border:1px solid var(--low); }
+.r1 { background:rgba(89,217,154,.14); color:var(--r1); border:1px solid var(--r1); }
+.r2 { background:rgba(255,210,63,.14); color:var(--r2); border:1px solid var(--r2); }
+.r3 { background:rgba(255,138,61,.15); color:var(--r3); border:1px solid var(--r3); }
+.r4 { background:rgba(255,77,109,.16); color:var(--r4); border:1px solid var(--r4); }
+.chevron { color:var(--muted); transition:transform .18s; }
+.card.open .chevron { transform:rotate(180deg); }
+.card-body { display:none; padding:4px 17px 18px; border-top:1px solid var(--line); }
+.card.open .card-body { display:block; }
+.meta-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px 18px; margin:14px 0; }
+.meta-grid .wide { grid-column:1 / -1; }
+.meta-grid .k { display:block; color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.03em; }
+.meta-grid .v { font-size:13.5px; }
+.mono { font-family:ui-monospace,Consolas,monospace; font-size:12.5px; }
+.desc { color:#c7d2e6; font-size:14px; margin:6px 0 14px; }
+.kql-block { border:1px solid var(--line); border-radius:10px; overflow:hidden; margin-bottom:14px; }
+.kql-head { display:flex; justify-content:space-between; align-items:center;
+  background:var(--bg2); padding:7px 12px; font-size:12px; color:var(--muted); }
+.copy-btn { background:var(--accent); color:#04101f; border:none; border-radius:6px;
+  padding:4px 12px; font-size:12px; font-weight:600; cursor:pointer; }
+.copy-btn:hover { filter:brightness(1.1); }
+.copy-btn.done { background:var(--low); }
+pre.kql { margin:0; padding:14px 15px; background:#0a1120; overflow-x:auto; }
+pre.kql code { font-family:ui-monospace,Consolas,monospace; font-size:12.7px; color:#cfe3ff; white-space:pre; }
+.t-kw { color:#7cc5ff; font-weight:600; }
+.t-fn { color:#c792ea; }
+.t-str { color:#9ece6a; }
+.t-num { color:#ff9e64; }
+.t-com { color:#6b7a99; font-style:italic; }
+.t-op { color:#f7768e; font-weight:700; }
+.resp-box { border-radius:10px; padding:11px 14px; margin-bottom:12px; border-left:4px solid; background:var(--card2); }
+.r1-box { border-color:var(--r1); } .r2-box { border-color:var(--r2); }
+.r3-box { border-color:var(--r3); } .r4-box { border-color:var(--r4); }
+.resp-label { font-weight:700; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+.resp-box p { margin:5px 0 0; font-size:13.5px; }
+.fp { font-size:13px; color:var(--muted); margin-bottom:10px; }
+.val { font-size:12px; border-radius:8px; padding:7px 11px; }
+.badge-real { background:rgba(89,217,154,.12); border:1px solid var(--r1); color:var(--low); }
+.badge-sim { background:rgba(77,163,255,.10); border:1px solid var(--accent); color:var(--accent); }
+.notes-section { margin-top:34px; }
+.note { background:var(--card); border:1px solid var(--line); border-left:4px solid var(--accent2);
+  border-radius:11px; padding:14px 18px; margin-bottom:12px; }
+.note h3 { margin:0 0 6px; font-size:15px; color:var(--accent); }
+.note p { margin:0; font-size:13.7px; color:#c7d2e6; }
+footer { color:var(--muted); font-size:12.5px; text-align:center; margin:30px 0 10px; }
+.hidden { display:none !important; }
+@media (max-width:820px) {
+  .grid2 { grid-template-columns:1fr; }
+  .meta-grid { grid-template-columns:1fr 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Detection use cases — New data sources for Microsoft Sentinel</h1>
+    <div class="sub">54 detections (9 sources × 6) with validated KQL, rule frequency,
+      severity, MITRE ATT&amp;CK, entities and recommended response (R1–R4).</div>
+    <div class="badges">
+      <span class="badge">Workspace: <b>&lt;your-sentinel-workspace&gt;</b></span>
+      <span class="badge"><b>54</b> detections</span>
+      <span class="badge"><b>9</b> sources/connectors</span>
+      <span class="badge">Dataverse: <b>real data</b></span>
+    </div>
+  </header>
+
+  <div class="grid2">
+    <div class="panel">
+      <h2>Sources</h2>
+      <a class="toc-item" href="#src-ADF"><span class="toc-code">ADF</span><span class="toc-name">Azure Data Factory v2 / Data Flows</span><span class="toc-n">6</span></a>
+<a class="toc-item" href="#src-AIR"><span class="toc-code">AIR</span><span class="toc-name">Managed Airflow (ADF Workflow Orchestration)</span><span class="toc-n">6</span></a>
+<a class="toc-item" href="#src-SYN"><span class="toc-code">SYN</span><span class="toc-name">Synapse Analytics (SQL Dedicated/Serverless + Spark)</span><span class="toc-n">6</span></a>
+<a class="toc-item" href="#src-ADX"><span class="toc-code">ADX</span><span class="toc-name">Azure Data Explorer (Kusto)</span><span class="toc-n">6</span></a>
+<a class="toc-item" href="#src-COS"><span class="toc-code">COS</span><span class="toc-name">Cosmos DB (Serverless / PITR / Snapshot)</span><span class="toc-n">6</span></a>
+<a class="toc-item" href="#src-PG"><span class="toc-code">PG</span><span class="toc-name">PostgreSQL Flexible Server</span><span class="toc-n">6</span></a>
+<a class="toc-item" href="#src-RED"><span class="toc-code">RED</span><span class="toc-name">Azure Cache for Redis (Basic / Standard / Premium)</span><span class="toc-n">6</span></a>
+<a class="toc-item" href="#src-BLOB"><span class="toc-code">BLOB</span><span class="toc-name">Blob Storage / ADLS Gen2 / Change Feed</span><span class="toc-n">6</span></a>
+<a class="toc-item" href="#src-DV"><span class="toc-code">DV</span><span class="toc-name">Dataverse (Dynamics 365)</span><span class="toc-n">6</span></a>
+    </div>
+    <div class="panel">
+      <h2>Response levels</h2>
+      <div class="legend-row"><span class="chip r1">R1</span><span>Enrich — correlate with UEBA/TI, geolocate the IP, review the actor&#x27;s history. No blocking.</span></div><div class="legend-row"><span class="chip r2">R2</span><span>Contain — revoke session/token, disable key/SAS, force MFA, isolate the resource.</span></div><div class="legend-row"><span class="chip r3">R3</span><span>Eradicate — disable account/SPN, block IP, pause pipeline/trigger, revoke role.</span></div><div class="legend-row"><span class="chip r4">R4</span><span>Recover/Forensics — snapshot and preserve evidence, restore PITR/backup, IR ticket, review blast radius.</span></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <input type="search" id="search" placeholder="Search by ID, title, MITRE technique or table…"
+           oninput="applyFilters()">
+    <select id="fSource" onchange="applyFilters()"><option value="">All sources</option><option value="ADF">ADF — Azure Data Factory v2 / Data Flows</option><option value="AIR">AIR — Managed Airflow (ADF Workflow Orchestration)</option><option value="SYN">SYN — Synapse Analytics (SQL Dedicated/Serverless + Spark)</option><option value="ADX">ADX — Azure Data Explorer (Kusto)</option><option value="COS">COS — Cosmos DB (Serverless / PITR / Snapshot)</option><option value="PG">PG — PostgreSQL Flexible Server</option><option value="RED">RED — Azure Cache for Redis (Basic / Standard / Premium)</option><option value="BLOB">BLOB — Blob Storage / ADLS Gen2 / Change Feed</option><option value="DV">DV — Dataverse (Dynamics 365)</option></select>
+    <select id="fSev" onchange="applyFilters()">
+      <option value="">Any severity</option><option>Critical</option><option>High</option>
+      <option>Medium</option><option>Low</option>
+    </select>
+    <select id="fResp" onchange="applyFilters()">
+      <option value="">Any response</option><option>R1</option><option>R2</option>
+      <option>R3</option><option>R4</option>
+    </select>
+    <span class="res" id="resCount"></span>
+  </div>
+
+  
+    <section class="source-section" id="src-ADF" data-source="ADF">
+      <div class="source-header">
+        <h2>Azure Data Factory v2 / Data Flows</h2>
+        <span class="count-pill">6 cases</span>
+      </div>
+      <div class="source-meta">
+        <div><span class="k">Connector / ingestion</span><span class="v">Diagnostic Settings -&gt; Log Analytics. Categories: PipelineRuns, ActivityRuns, TriggerRuns. Control plane via AzureActivity.</span></div>
+        <div><span class="k">Tables</span><span class="v mono">ADFActivityRun, ADFPipelineRun, ADFTriggerRun, AzureActivity</span></div>
+        <div><span class="k">Note</span><span class="v">ADFActivityRun exposes Input/Output as a JSON string (parse_json). The control plane (linked services, IR, endpoints) comes through AzureActivity.</span></div>
+      </div>
+      
+    <div class="card" data-source="ADF" data-sev="High"
+         data-resp="R2"
+         data-text="adf-01 bulk exfiltration via copy activity (anomalous volume) t1567.002 adfactivityrun">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">ADF-01</span>
+          <span class="ctitle">Bulk exfiltration via Copy activity (anomalous volume)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r2">R2</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Exfiltration</span></div>
+          <div><span class="k">Technique</span><span class="v">T1567.002</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">&gt; 10 GB written in a single Copy activity</span></div>
+          <div><span class="k">Entities</span><span class="v">AzureResource (PipelineName), CloudApplication (SinkType)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">ADFActivityRun</span></div>
+        </div>
+        <p class="desc">Detects Copy activities moving anomalous data volumes to a sink: a classic sign of exfiltration through a legit pipeline.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>ADFActivityRun
+| where TimeGenerated &gt; ago(1h)
+| where ActivityType == &quot;Copy&quot; and Status == &quot;Succeeded&quot;
+| extend Bytes = tolong(parse_json(Output).dataWritten),
+         SinkType = tostring(parse_json(Input).sink.type)
+| where Bytes &gt; 10737418240
+| project TimeGenerated, PipelineName, ActivityName, Bytes, SinkType, _ResourceId</code></pre>
+        </div>
+        <div class="resp-box r2-box">
+          <span class="resp-label">Response R2</span>
+          <p>Check the sink against approved destinations; if it&#x27;s external, pause the pipeline/trigger, revoke the sink linked service&#x27;s credentials and open an exfiltration case.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legit large-volume ETL loads. Tune the threshold per pipeline and exclude known backup/replication pipelines with an allowlist.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (schema harness). parse_json(Output).dataWritten and parse_json(Input).sink.type confirmed.</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="ADF" data-sev="High"
+         data-resp="R3"
+         data-text="adf-02 linked service created/modified by an unauthorized actor t1552.001 azureactivity">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">ADF-02</span>
+          <span class="ctitle">Linked Service created/modified by an unauthorized actor</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r3">R3</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Credential Access</span></div>
+          <div><span class="k">Technique</span><span class="v">T1552.001</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">Any write outside the CI/CD allowlist</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (Caller), IP (CallerIpAddress), AzureResource</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">AzureActivity</span></div>
+        </div>
+        <p class="desc">A linked service stores credentials/connection strings. Creating or modifying one outside the deployment SPNs is a secret-theft path.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>let AllowedActors = dynamic([&quot;cicd-spn&quot;,&quot;deploy-sp&quot;]);
+AzureActivity
+| where TimeGenerated &gt; ago(1h)
+| where OperationNameValue contains &quot;linkedservices/write&quot;
+| where Caller !in (AllowedActors)
+| project TimeGenerated, Caller, CallerIpAddress, _ResourceId</code></pre>
+        </div>
+        <div class="resp-box r3-box">
+          <span class="resp-label">Response R3</span>
+          <p>Check the change against an approved change ticket; if there&#x27;s none, revert the linked service, rotate the exposed secret and disable the actor.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legit manual deployments by data engineers. Keep the CI/CD SPN allowlist up to date and include known break-glass accounts.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness). OperationNameValue uses contains to tolerate provider variations.</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="ADF" data-sev="Medium"
+         data-resp="R1"
+         data-text="adf-03 manual pipeline run outside the scheduler t1072 azureactivity">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">ADF-03</span>
+          <span class="ctitle">Manual pipeline run outside the scheduler</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-medium">Medium</span>
+          <span class="chip r1">R1</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Execution</span></div>
+          <div><span class="k">Technique</span><span class="v">T1072</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">createrun by an actor outside the scheduling allowlist</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (Caller), IP (CallerIpAddress), AzureResource</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">AzureActivity</span></div>
+        </div>
+        <p class="desc">Manual pipeline invocation (createrun) by an actor that isn&#x27;t the trigger/scheduler: possible abuse of the orchestration platform to run code.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>let ScheduledActors = dynamic([&quot;adf-trigger-spn&quot;,&quot;scheduler-spn&quot;]);
+AzureActivity
+| where TimeGenerated &gt; ago(1h)
+| where OperationNameValue contains &quot;pipelines/createrun/action&quot;
+| where Caller !in (ScheduledActors)
+| project TimeGenerated, Caller, CallerIpAddress, _ResourceId</code></pre>
+        </div>
+        <div class="resp-box r1-box">
+          <span class="resp-label">Response R1</span>
+          <p>Enrich with the actor&#x27;s UEBA; if the pipeline runs code or moves sensitive data, escalate to R2 and suspend the trigger.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Manual reruns during incidents/operations. Document authorized operators in the allowlist.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="ADF" data-sev="Medium"
+         data-resp="R1"
+         data-text="adf-04 burst of activity failures (sabotage / availability) t1499 adfactivityrun">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">ADF-04</span>
+          <span class="ctitle">Burst of activity failures (sabotage / availability)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-medium">Medium</span>
+          <span class="chip r1">R1</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Impact</span></div>
+          <div><span class="k">Technique</span><span class="v">T1499</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">&gt;= 10 failures in the same pipeline</span></div>
+          <div><span class="k">Entities</span><span class="v">AzureResource (PipelineName)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">ADFActivityRun</span></div>
+        </div>
+        <p class="desc">Failures concentrated in one pipeline: could be sabotage, tampering with source/sink credentials or induced degradation.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>ADFActivityRun
+| where TimeGenerated &gt; ago(1h)
+| where Status == &quot;Failed&quot;
+| summarize Failures = count(), Errors = make_set(ErrorCode, 10) by PipelineName, _ResourceId
+| where Failures &gt;= 10
+| project PipelineName, Failures, Errors, _ResourceId</code></pre>
+        </div>
+        <div class="resp-box r1-box">
+          <span class="resp-label">Response R1</span>
+          <p>Review error codes; if they point to repeated auth/permission denied, correlate with recent linked service changes (ADF-02) and escalate.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Platform or data-source incidents. Correlate with service health before treating it as intentional.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="ADF" data-sev="High"
+         data-resp="R3"
+         data-text="adf-05 integration runtime created/registered (persistence) t1578.002 azureactivity">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">ADF-05</span>
+          <span class="ctitle">Integration Runtime created/registered (persistence)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r3">R3</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Persistence</span></div>
+          <div><span class="k">Technique</span><span class="v">T1578.002</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">Any integrationruntimes/write</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (Caller), IP (CallerIpAddress), AzureResource</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">AzureActivity</span></div>
+        </div>
+        <p class="desc">A new Self-Hosted IR can bridge into on-prem/external networks and act as a persistence mechanism and an uncontrolled data-movement path.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>AzureActivity
+| where TimeGenerated &gt; ago(1h)
+| where OperationNameValue contains &quot;integrationruntimes/write&quot;
+| project TimeGenerated, Caller, CallerIpAddress, _ResourceId</code></pre>
+        </div>
+        <div class="resp-box r3-box">
+          <span class="resp-label">Response R3</span>
+          <p>Check the IR against the approved inventory; if unknown, delete it, revoke its auth key and review which linked services reference it.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legit IR provisioning. Correlate with infrastructure tickets.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="ADF" data-sev="Medium"
+         data-resp="R2"
+         data-text="adf-06 managed network / managed private endpoint changes (evasion) t1578 azureactivity">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">ADF-06</span>
+          <span class="ctitle">Managed network / managed private endpoint changes (evasion)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-medium">Medium</span>
+          <span class="chip r2">R2</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Defense Evasion</span></div>
+          <div><span class="k">Technique</span><span class="v">T1578</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">write on managedPrivateEndpoints / managedVirtualNetworks / factories</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (Caller), IP (CallerIpAddress), AzureResource</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">AzureActivity</span></div>
+        </div>
+        <p class="desc">Changes to the managed network or private endpoints can open data egress paths or disable the factory&#x27;s network isolation.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>AzureActivity
+| where TimeGenerated &gt; ago(1h)
+| where OperationNameValue contains &quot;managedprivateendpoints/write&quot;
+    or OperationNameValue contains &quot;managedvirtualnetworks&quot;
+    or OperationNameValue contains &quot;factories/write&quot;
+| project TimeGenerated, OperationNameValue, Caller, CallerIpAddress, _ResourceId</code></pre>
+        </div>
+        <div class="resp-box r2-box">
+          <span class="resp-label">Response R2</span>
+          <p>Review the approved endpoint/destination; if it exposes an unauthorized resource, revert the change and validate the managed VNet rules.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legit architecture changes. Require network approval for these operations.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+    </section>
+
+    <section class="source-section" id="src-AIR" data-source="AIR">
+      <div class="source-header">
+        <h2>Managed Airflow (ADF Workflow Orchestration)</h2>
+        <span class="count-pill">6 cases</span>
+      </div>
+      <div class="source-meta">
+        <div><span class="k">Connector / ingestion</span><span class="v">Airflow Integration Runtime Diagnostic Settings. Categories: AirflowTaskLogs, AirflowWebLogs, AirflowWorkerLogs, AirflowDagProcessingLogs, AirflowSchedulerLogs.</span></div>
+        <div><span class="k">Tables</span><span class="v mono">ADFAirflowTaskLogs, ADFAirflowWebLogs, ADFAirflowWorkerLogs, ADFAirflowDagProcessingLogs</span></div>
+        <div><span class="k">Note</span><span class="v">These tables deliver the event mostly in the Message column (text). IPs and hosts are pulled out with extract()/regex.</span></div>
+      </div>
+      
+    <div class="card" data-source="AIR" data-sev="High"
+         data-resp="R2"
+         data-text="air-01 system command execution in a dag (bashoperator/os.system) t1059 adfairflowdagprocessinglogs">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">AIR-01</span>
+          <span class="ctitle">System command execution in a DAG (BashOperator/os.system)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r2">R2</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Execution</span></div>
+          <div><span class="k">Technique</span><span class="v">T1059</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">Shell execution patterns present in the DAG</span></div>
+          <div><span class="k">Entities</span><span class="v">AzureResource (DataFactoryName)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">ADFAirflowDagProcessingLogs</span></div>
+        </div>
+        <p class="desc">DAGs that call shell/subprocess can be used to run arbitrary commands on Airflow workers (RCE inside the orchestrator).</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>ADFAirflowDagProcessingLogs
+| where TimeGenerated &gt; ago(1h)
+| where Message contains &quot;BashOperator&quot; or Message contains &quot;subprocess&quot;
+    or Message contains &quot;os.system&quot; or Message contains &quot;bash_command&quot;
+    or Message contains &quot;/bin/sh&quot;
+| project TimeGenerated, DataFactoryName, Message</code></pre>
+        </div>
+        <div class="resp-box r2-box">
+          <span class="resp-label">Response R2</span>
+          <p>Review the DAG and its author; if the command is malicious, disable the DAG, isolate the worker and check the DAG repo for unauthorized commits.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Lots of DAGs use BashOperator legitimately. Refine with an allowlist of known DAGs or look for specific patterns (curl|wget|base64|/tmp).</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="AIR" data-sev="Medium"
+         data-resp="R1"
+         data-text="air-02 airflow ui access from an external ip t1190 adfairflowweblogs">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">AIR-02</span>
+          <span class="ctitle">Airflow UI access from an external IP</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-medium">Medium</span>
+          <span class="chip r1">R1</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Initial Access</span></div>
+          <div><span class="k">Technique</span><span class="v">T1190</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">Source IP outside corporate RFC1918 ranges</span></div>
+          <div><span class="k">Entities</span><span class="v">IP (SrcIp)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">ADFAirflowWebLogs</span></div>
+        </div>
+        <p class="desc">Hits on the Airflow webserver from non-corporate addresses: possible public exposure or unauthorized access to the orchestration plane.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>let Allow = dynamic([&quot;10.0.0.0/8&quot;,&quot;172.16.0.0/12&quot;,&quot;192.168.0.0/16&quot;]);
+ADFAirflowWebLogs
+| where TimeGenerated &gt; ago(1h)
+| extend SrcIp = extract(@&#x27;^(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})&#x27;, 1, Message)
+| where isnotempty(SrcIp) and ipv4_is_in_any_range(SrcIp, Allow) == false
+| project TimeGenerated, SrcIp, Message</code></pre>
+        </div>
+        <div class="resp-box r1-box">
+          <span class="resp-label">Response R1</span>
+          <p>Geolocate the IP and correlate with the user; if it&#x27;s unauthorized, restrict network access to the UI (private endpoint / NSG) and force re-authentication.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> VPN or egress gateways not in the allowlist. Extend Allow with the VPN CIDRs.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness). extract() + ipv4_is_in_any_range confirmed.</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="AIR" data-sev="High"
+         data-resp="R2"
+         data-text="air-03 access to connections/variables (airflow secret theft) t1552 adfairflowweblogs">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">AIR-03</span>
+          <span class="ctitle">Access to Connections/Variables (Airflow secret theft)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r2">R2</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Credential Access</span></div>
+          <div><span class="k">Technique</span><span class="v">T1552</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">Access to /connections or /variables endpoints</span></div>
+          <div><span class="k">Entities</span><span class="v">AzureResource (DataFactoryName)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">ADFAirflowWebLogs</span></div>
+        </div>
+        <p class="desc">Airflow Connections and Variables store credentials. Hits on their API/UI endpoints may mean secret harvesting.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>ADFAirflowWebLogs
+| where TimeGenerated &gt; ago(1h)
+| where Message contains &quot;/api/v1/connections&quot; or Message contains &quot;/api/v1/variables&quot;
+    or Message contains &quot;/connection/&quot; or Message contains &quot;/variable/&quot;
+| project TimeGenerated, Message</code></pre>
+        </div>
+        <div class="resp-box r2-box">
+          <span class="resp-label">Response R2</span>
+          <p>Identify the actor; if the access isn&#x27;t operational, rotate the affected connections/variables and review the rest of the environment&#x27;s secrets.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legit connection administration. Correlate with the authenticated user and their role.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="AIR" data-sev="Medium"
+         data-resp="R1"
+         data-text="air-04 burst of task failures across multiple dags (availability) t1499 adfairflowtasklogs">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">AIR-04</span>
+          <span class="ctitle">Burst of task failures across multiple DAGs (availability)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-medium">Medium</span>
+          <span class="chip r1">R1</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Impact</span></div>
+          <div><span class="k">Technique</span><span class="v">T1499</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">&gt;= 20 failures spanning &gt;= 3 DAGs</span></div>
+          <div><span class="k">Entities</span><span class="v">AzureResource (DataFactoryName)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">ADFAirflowTaskLogs</span></div>
+        </div>
+        <p class="desc">Widespread task failures across several DAGs at once can mean sabotage, resource exhaustion or dependency tampering.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>ADFAirflowTaskLogs
+| where TimeGenerated &gt; ago(1h)
+| where Message contains &quot;FAILED&quot; or Message contains &quot;up_for_retry&quot;
+| summarize Failures = count(), Dags = dcount(DagId) by DataFactoryName
+| where Failures &gt;= 20 and Dags &gt;= 3
+| project DataFactoryName, Failures, Dags</code></pre>
+        </div>
+        <div class="resp-box r1-box">
+          <span class="resp-label">Response R1</span>
+          <p>Check whether it matches a deployment or config change; correlate with AIR-01/AIR-05 in case the environment was tampered with.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Failed deployments or platform incidents. Correlate with the change window.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="AIR" data-sev="High"
+         data-resp="R3"
+         data-text="air-05 airflow users or roles created/edited (persistence) t1136 adfairflowweblogs">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">AIR-05</span>
+          <span class="ctitle">Airflow users or roles created/edited (persistence)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r3">R3</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Persistence</span></div>
+          <div><span class="k">Technique</span><span class="v">T1136</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">Access to /users/add|edit or /roles/add|edit</span></div>
+          <div><span class="k">Entities</span><span class="v">AzureResource (DataFactoryName)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">ADFAirflowWebLogs</span></div>
+        </div>
+        <p class="desc">Creation or modification of Airflow RBAC users/roles: a persistence and escalation mechanism inside the orchestrator.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>ADFAirflowWebLogs
+| where TimeGenerated &gt; ago(1h)
+| where Message contains &quot;/users/add&quot; or Message contains &quot;/users/edit&quot;
+    or Message contains &quot;/roles/edit&quot; or Message contains &quot;/roles/add&quot;
+| project TimeGenerated, Message</code></pre>
+        </div>
+        <div class="resp-box r3-box">
+          <span class="resp-label">Response R3</span>
+          <p>Check the change against access management; if not authorized, remove the user/role, review active sessions and rotate admin credentials.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legit user management. Require approval for RBAC changes.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="AIR" data-sev="High"
+         data-resp="R2"
+         data-text="air-06 outbound connection from the worker to a non-corporate destination (c2/exfil) t1041 adfairflowworkerlogs">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">AIR-06</span>
+          <span class="ctitle">Outbound connection from the worker to a non-corporate destination (C2/exfil)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r2">R2</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Exfiltration / C2</span></div>
+          <div><span class="k">Technique</span><span class="v">T1041</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">External IP or a host that doesn&#x27;t end in the corporate domain</span></div>
+          <div><span class="k">Entities</span><span class="v">IP (DstIp), Host (DstHost)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">ADFAirflowWorkerLogs</span></div>
+        </div>
+        <p class="desc">An Airflow worker opening connections to external IPs/hosts may be exfiltrating data or talking to command-and-control infrastructure.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>let Allow = dynamic([&quot;10.0.0.0/8&quot;,&quot;172.16.0.0/12&quot;,&quot;192.168.0.0/16&quot;]);
+ADFAirflowWorkerLogs
+| where TimeGenerated &gt; ago(1h)
+| extend DstIp = extract(@&#x27;(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})&#x27;, 1, Message),
+         DstHost = extract(@&#x27;to ([a-zA-Z0-9.\-]+\.[a-zA-Z]{2,})&#x27;, 1, Message)
+| where (isnotempty(DstIp) and ipv4_is_in_any_range(DstIp, Allow) == false)
+    or (isnotempty(DstHost) and DstHost !endswith &quot;contoso.com&quot;)
+| project TimeGenerated, DstIp, DstHost, Message</code></pre>
+        </div>
+        <div class="resp-box r2-box">
+          <span class="resp-label">Response R2</span>
+          <p>Block the destination on the egress firewall; identify the responsible DAG/task, isolate the worker and preserve logs for forensics.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legit integrations with external SaaS/APIs. Replace contoso.com with your real domain and keep an allowlist of approved destinations.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness). !endswith and double extract confirmed.</div>
+      </div>
+    </div>
+    </section>
+
+    <section class="source-section" id="src-SYN" data-source="SYN">
+      <div class="source-header">
+        <h2>Synapse Analytics (SQL Dedicated/Serverless + Spark)</h2>
+        <span class="count-pill">6 cases</span>
+      </div>
+      <div class="source-meta">
+        <div><span class="k">Connector / ingestion</span><span class="v">SQL auditing -&gt; SQLSecurityAuditEvents. Workspace Diagnostic Settings: SynapseRbacOperations, SynapseGatewayApiRequests, IntegrationPipelineRuns. Control plane via AzureActivity.</span></div>
+        <div><span class="k">Tables</span><span class="v mono">SQLSecurityAuditEvents, SynapseRbacOperations, SynapseGatewayApiRequests, AzureActivity</span></div>
+        <div><span class="k">Note</span><span class="v">SynapseRbacOperations.Identity and SynapseGatewayApiRequests.Identity are dynamic (use tostring(Identity.name)). They don&#x27;t expose the client IP.</span></div>
+      </div>
+      
+    <div class="card" data-source="SYN" data-sev="High"
+         data-resp="R2"
+         data-text="syn-01 sql injection / dangerous commands in synapse sql t1190 / t1059 sqlsecurityauditevents">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">SYN-01</span>
+          <span class="ctitle">SQL injection / dangerous commands in Synapse SQL</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r2">R2</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Initial Access / Execution</span></div>
+          <div><span class="k">Technique</span><span class="v">T1190 / T1059</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">Dangerous patterns present in Statement</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (ServerPrincipalName), IP (ClientIp), AzureResource (DatabaseName)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">SQLSecurityAuditEvents</span></div>
+        </div>
+        <p class="desc">Statements that point to SQLi or abuse of dangerous surface (xp_cmdshell, OPENROWSET, sp_configure, UNION SELECT, WAITFOR DELAY) against the Synapse SQL pool.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>SQLSecurityAuditEvents
+| where TimeGenerated &gt; ago(1h)
+| where Statement contains &quot;xp_cmdshell&quot; or Statement contains &quot;sys.sql_logins&quot;
+    or Statement contains &quot;OPENROWSET&quot; or Statement contains &quot;xp_dirtree&quot;
+    or Statement contains &quot;UNION SELECT&quot; or Statement contains &quot;WAITFOR DELAY&quot;
+    or Statement contains &quot;sp_configure&quot;
+| project TimeGenerated, ServerPrincipalName, ClientIp, DatabaseName, Statement</code></pre>
+        </div>
+        <div class="resp-box r2-box">
+          <span class="resp-label">Response R2</span>
+          <p>Block the source IP if external, review the app/query that issued the statement and disable the principal if abuse is confirmed.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Admin/BI tools that legitimately use OPENROWSET. Exclude known service principals.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="SYN" data-sev="High"
+         data-resp="R2"
+         data-text="syn-02 exfiltration / bulk read from synapse (cetas, openrowset, rows) t1567 sqlsecurityauditevents">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">SYN-02</span>
+          <span class="ctitle">Exfiltration / bulk read from Synapse (CETAS, OPENROWSET, rows)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r2">R2</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Exfiltration</span></div>
+          <div><span class="k">Technique</span><span class="v">T1567</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">&gt; 1,000,000 rows affected or CREATE EXTERNAL TABLE / OPENROWSET</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (ServerPrincipalName), AzureResource (DatabaseName)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">SQLSecurityAuditEvents</span></div>
+        </div>
+        <p class="desc">Queries that read massive volumes or create external tables (CETAS) to dump data to storage: a classic Synapse exfiltration pattern.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>SQLSecurityAuditEvents
+| where TimeGenerated &gt; ago(1h)
+| where AffectedRows &gt; 1000000 or Statement contains &quot;CREATE EXTERNAL TABLE&quot;
+    or Statement contains &quot;OPENROWSET&quot;
+| project TimeGenerated, ServerPrincipalName, DatabaseName, AffectedRows, Statement</code></pre>
+        </div>
+        <div class="resp-box r2-box">
+          <span class="resp-label">Response R2</span>
+          <p>Check the external CETAS destination; if not approved, revoke the principal&#x27;s permissions and review the destination storage for dumped data.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legit large analytics workloads. Tune the row threshold per database.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="SYN" data-sev="High"
+         data-resp="R3"
+         data-text="syn-03 role assignment (rbac) changes in the synapse workspace t1098 synapserbacoperations">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">SYN-03</span>
+          <span class="ctitle">Role assignment (RBAC) changes in the Synapse workspace</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r3">R3</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Privilege Escalation</span></div>
+          <div><span class="k">Technique</span><span class="v">T1098</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">roleAssignments/write or /delete</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (Identity.name), AzureResource</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">SynapseRbacOperations</span></div>
+        </div>
+        <p class="desc">Synapse role assignments added or removed (e.g. Synapse Administrator) that grant control over the workspace: escalation or persistence.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>SynapseRbacOperations
+| where TimeGenerated &gt; ago(1h)
+| where OperationName contains &quot;roleAssignments/write&quot;
+    or OperationName contains &quot;roleAssignments/delete&quot;
+| extend Actor = tostring(Identity.name)
+| project TimeGenerated, Actor, OperationName, RoleAssignmentId, _ResourceId</code></pre>
+        </div>
+        <div class="resp-box r3-box">
+          <span class="resp-label">Response R3</span>
+          <p>Check the change against access management; if not authorized, revert the assignment and review which resources were exposed.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legit engineer onboarding. Require approval for admin roles.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness). Identity is dynamic -&gt; tostring(Identity.name).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="SYN" data-sev="Medium"
+         data-resp="R1"
+         data-text="syn-04 burst of synapse gateway api errors (brute force / enum) t1110 synapsegatewayapirequests">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">SYN-04</span>
+          <span class="ctitle">Burst of Synapse gateway API errors (brute force / enum)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-medium">Medium</span>
+          <span class="chip r1">R1</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Credential Access</span></div>
+          <div><span class="k">Technique</span><span class="v">T1110</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">&gt;= 10 failures per identity</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (Identity.name), AzureResource</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">SynapseGatewayApiRequests</span></div>
+        </div>
+        <p class="desc">High rate of Failure responses on the workspace gateway API: brute force, enumeration or credential abuse.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>SynapseGatewayApiRequests
+| where TimeGenerated &gt; ago(1h)
+| where ResultType == &quot;Failure&quot;
+| summarize Failures = count(), Uris = make_set(RequestUri, 5) by Actor = tostring(Identity.name), _ResourceId
+| where Failures &gt;= 10
+| project Actor, Failures, Uris, _ResourceId</code></pre>
+        </div>
+        <div class="resp-box r1-box">
+          <span class="resp-label">Response R1</span>
+          <p>Correlate with UEBA and IP; if it&#x27;s brute force, escalate to R2 (revoke session, force MFA) and check whether any attempt succeeded.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Transient errors or misconfigured clients. Tune the threshold to normal volume.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="SYN" data-sev="High"
+         data-resp="R3"
+         data-text="syn-05 permissive firewall rule on the synapse workspace (evasion) t1562.007 azureactivity">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">SYN-05</span>
+          <span class="ctitle">Permissive firewall rule on the Synapse workspace (evasion)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r3">R3</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Defense Evasion</span></div>
+          <div><span class="k">Technique</span><span class="v">T1562.007</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">Firewall rule 0.0.0.0 / 255.255.255.255 (whole Internet)</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (Caller), IP (CallerIpAddress), AzureResource</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">AzureActivity</span></div>
+        </div>
+        <p class="desc">Creation of a firewall rule that opens the workspace to the whole Internet, killing network isolation.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>AzureActivity
+| where TimeGenerated &gt; ago(1h)
+| where OperationNameValue contains &quot;workspaces/firewallrules/write&quot;
+| extend P = parse_json(Properties)
+| where tostring(P.startIpAddress) == &quot;0.0.0.0&quot; or tostring(P.endIpAddress) == &quot;255.255.255.255&quot;
+| project TimeGenerated, Caller, CallerIpAddress, StartIp = tostring(P.startIpAddress),
+          EndIp = tostring(P.endIpAddress), _ResourceId</code></pre>
+        </div>
+        <div class="resp-box r3-box">
+          <span class="resp-label">Response R3</span>
+          <p>Remove the permissive rule right away, restore the approved range and review access received during the exposure window.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> The &#x27;Allow Azure services&#x27; rule (0.0.0.0) is common; validate context before treating it as abuse.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness). parse_json(Properties) confirmed.</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="SYN" data-sev="High"
+         data-resp="R2"
+         data-text="syn-06 new linked service / credential in synapse (secret theft) t1552 azureactivity">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">SYN-06</span>
+          <span class="ctitle">New linked service / credential in Synapse (secret theft)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r2">R2</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Credential Access</span></div>
+          <div><span class="k">Technique</span><span class="v">T1552</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">write on linkedservices or credentials</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (Caller), IP (CallerIpAddress), AzureResource</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">AzureActivity</span></div>
+        </div>
+        <p class="desc">Creation/modification of workspace linked services or credentials, which store secrets and can be used to pivot to other resources.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>AzureActivity
+| where TimeGenerated &gt; ago(1h)
+| where OperationNameValue contains &quot;linkedservices/write&quot;
+    or OperationNameValue contains &quot;credentials/write&quot;
+| project TimeGenerated, OperationNameValue, Caller, CallerIpAddress, _ResourceId</code></pre>
+        </div>
+        <div class="resp-box r2-box">
+          <span class="resp-label">Response R2</span>
+          <p>Check against a change ticket; if there&#x27;s none, revert and rotate the related secret.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legit CI/CD deployments. Keep an allowlist of deployment SPNs.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+    </section>
+
+    <section class="source-section" id="src-ADX" data-source="ADX">
+      <div class="source-header">
+        <h2>Azure Data Explorer (Kusto)</h2>
+        <span class="count-pill">6 cases</span>
+      </div>
+      <div class="source-meta">
+        <div><span class="k">Connector / ingestion</span><span class="v">ADX cluster Diagnostic Settings. Categories: Command, Query, TableUsageStatistics, IngestionResults. Control plane via AzureActivity.</span></div>
+        <div><span class="k">Tables</span><span class="v mono">ADXCommand, ADXQuery, AzureActivity</span></div>
+        <div><span class="k">Note</span><span class="v">ADXCommand/ADXQuery do NOT include the client IP; pivot on Principal/User. The full command lives in the Text column.</span></div>
+      </div>
+      
+    <div class="card" data-source="ADX" data-sev="High"
+         data-resp="R2"
+         data-text="adx-01 data export to external storage (.export) t1567.002 adxcommand">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">ADX-01</span>
+          <span class="ctitle">Data export to external storage (.export)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r2">R2</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Exfiltration</span></div>
+          <div><span class="k">Technique</span><span class="v">T1567.002</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">.export to a storage account that is not the approved one</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (User/Principal), AzureResource (DatabaseName)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">ADXCommand</span></div>
+        </div>
+        <p class="desc">.export commands to external storage URLs that aren&#x27;t the approved corporate storage: straight exfiltration out of ADX.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>ADXCommand
+| where TimeGenerated &gt; ago(1h)
+| where Text startswith &quot;.export&quot; and Text contains &quot;http&quot;
+| where not(Text contains &quot;corpstorage.blob.core.windows.net&quot;)
+| project TimeGenerated, User, Principal, DatabaseName, Text, _ResourceId</code></pre>
+        </div>
+        <div class="resp-box r2-box">
+          <span class="resp-label">Response R2</span>
+          <p>Identify the destination; if it&#x27;s not approved, revoke the principal&#x27;s permissions and review the destination storage. Block the account if abuse is confirmed.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legit exports to approved storage. Replace &#x27;corpstorage.blob.core.windows.net&#x27; with the real FQDN of your approved storage.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness). Remember to customize the approved FQDN.</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="ADX" data-sev="Critical"
+         data-resp="R4"
+         data-text="adx-02 data deletion / purge in adx (destruction) t1485 adxcommand">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">ADX-02</span>
+          <span class="ctitle">Data deletion / purge in ADX (destruction)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-critical">Critical</span>
+          <span class="chip r4">R4</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Impact</span></div>
+          <div><span class="k">Technique</span><span class="v">T1485</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">5 minutes</span></div>
+          <div><span class="k">Look-back</span><span class="v">5 minutes</span></div>
+          <div><span class="k">Threshold</span><span class="v">.drop / .purge / .clear table</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (User/Principal), AzureResource (DatabaseName)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">ADXCommand</span></div>
+        </div>
+        <p class="desc">Destructive commands that drop tables or extents or purge records: potential data destruction or evidence wiping.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>ADXCommand
+| where TimeGenerated &gt; ago(1h)
+| where Text startswith &quot;.drop&quot; or Text startswith &quot;.purge&quot; or Text startswith &quot;.clear table&quot;
+| project TimeGenerated, User, Principal, DatabaseName, Text, _ResourceId</code></pre>
+        </div>
+        <div class="resp-box r4-box">
+          <span class="resp-label">Response R4</span>
+          <p>Preserve evidence, assess restoring from the cluster&#x27;s backup/PITR, disable the principal and open an IR ticket for data destruction.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legit maintenance (dropping temp tables). Exclude known operations principals.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="ADX" data-sev="High"
+         data-resp="R2"
+         data-text="adx-03 retention / cache policy changes (evasion) t1562.001 adxcommand">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">ADX-03</span>
+          <span class="ctitle">Retention / cache policy changes (evasion)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r2">R2</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Defense Evasion</span></div>
+          <div><span class="k">Technique</span><span class="v">T1562.001</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">alter policy retention / caching</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (User/Principal), AzureResource (DatabaseName)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">ADXCommand</span></div>
+        </div>
+        <p class="desc">Lowering retention can delete data/evidence early; changing caching affects availability. Both are platform tampering.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>ADXCommand
+| where TimeGenerated &gt; ago(1h)
+| where Text contains &quot;policy retention&quot; or Text contains &quot;policy caching&quot;
+| project TimeGenerated, User, Principal, DatabaseName, Text, _ResourceId</code></pre>
+        </div>
+        <div class="resp-box r2-box">
+          <span class="resp-label">Response R2</span>
+          <p>Validate the change; if it lowers retention without approval, revert it and confirm no data was lost within the new window.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legit cost/performance tuning. Require approval for retention changes.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="ADX" data-sev="Medium"
+         data-resp="R1"
+         data-text="adx-04 new principal running control commands (anomalous access) t1078 adxcommand">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">ADX-04</span>
+          <span class="ctitle">New principal running control commands (anomalous access)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-medium">Medium</span>
+          <span class="chip r1">R1</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Valid Accounts</span></div>
+          <div><span class="k">Technique</span><span class="v">T1078</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">Principal missing from the 14-day baseline</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (Principal/User), AzureResource</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">ADXCommand</span></div>
+        </div>
+        <p class="desc">A principal that hadn&#x27;t run commands in the last 14 days shows up issuing control commands: possible compromised account or lateral access.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>let baseline = toscalar(ADXCommand
+    | where TimeGenerated between (ago(14d) .. ago(1h))
+    | summarize make_set(Principal, 10000));
+ADXCommand
+| where TimeGenerated &gt; ago(1h)
+| where Principal !in (baseline)
+| summarize Cmds = count(), Sample = make_set(Text, 5) by Principal, User, _ResourceId</code></pre>
+        </div>
+        <div class="resp-box r1-box">
+          <span class="resp-label">Response R1</span>
+          <p>Enrich with UEBA; if the principal or its commands look suspicious, escalate to R2 (revoke session) and review recent access grants.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legit new employees/services. The 14-day baseline cuts noise; extend it if there&#x27;s seasonality.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness). toscalar + make_set + between confirmed.</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="ADX" data-sev="High"
+         data-resp="R3"
+         data-text="adx-05 external table / continuous-export / data connection (persistence-exfil) t1567 adxcommand">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">ADX-05</span>
+          <span class="ctitle">External table / continuous-export / data connection (persistence-exfil)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r3">R3</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Persistence / Exfiltration</span></div>
+          <div><span class="k">Technique</span><span class="v">T1567</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">create external table / continuous-export / data connection</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (User/Principal), AzureResource (DatabaseName)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">ADXCommand</span></div>
+        </div>
+        <p class="desc">Creating external tables, continuous exports or data connections sets up a persistent data egress channel out of ADX.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>ADXCommand
+| where TimeGenerated &gt; ago(1h)
+| where Text contains &quot;.create external table&quot; or Text contains &quot;continuous-export&quot;
+    or Text contains &quot;data connection&quot;
+| project TimeGenerated, User, Principal, DatabaseName, Text, _ResourceId</code></pre>
+        </div>
+        <div class="resp-box r3-box">
+          <span class="resp-label">Response R3</span>
+          <p>Validate the destination; if not approved, remove the export/connection, revoke the principal&#x27;s permissions and review data already exported.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legit data integrations. Keep an inventory of approved exports/connections.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="ADX" data-sev="High"
+         data-resp="R3"
+         data-text="adx-06 cluster/db role grants (.add admins/users) t1098 adxcommand">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">ADX-06</span>
+          <span class="ctitle">Cluster/DB role grants (.add admins/users)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r3">R3</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Privilege Escalation</span></div>
+          <div><span class="k">Technique</span><span class="v">T1098</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">.add admins/users/viewers</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (User/Principal), AzureResource (DatabaseName)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">ADXCommand</span></div>
+        </div>
+        <p class="desc">Adding principals to cluster or database admin/access roles: privilege escalation and persistence.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>ADXCommand
+| where TimeGenerated &gt; ago(1h)
+| where Text startswith &quot;.add&quot; and (Text contains &quot;admins&quot; or Text contains &quot;users&quot;
+    or Text contains &quot;viewers&quot;)
+| project TimeGenerated, User, Principal, DatabaseName, Text, _ResourceId</code></pre>
+        </div>
+        <div class="resp-box r3-box">
+          <span class="resp-label">Response R3</span>
+          <p>Check against access management; if not authorized, revoke the granted role and find out which principal granted it.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legit access onboarding. Require approval for cluster admin roles.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+    </section>
+
+    <section class="source-section" id="src-COS" data-source="COS">
+      <div class="source-header">
+        <h2>Cosmos DB (Serverless / PITR / Snapshot)</h2>
+        <span class="count-pill">6 cases</span>
+      </div>
+      <div class="source-meta">
+        <div><span class="k">Connector / ingestion</span><span class="v">Cosmos account Diagnostic Settings. Categories: DataPlaneRequests, ControlPlaneRequests, QueryRuntimeStatistics. Control plane via AzureActivity.</span></div>
+        <div><span class="k">Tables</span><span class="v mono">CDBDataPlaneRequests, CDBControlPlaneRequests, AzureActivity</span></div>
+        <div><span class="k">Note</span><span class="v">CDBDataPlaneRequests.StatusCode is an int. RequestCharge = RUs consumed. AuthTokenType tells AAD apart from the primary key.</span></div>
+      </div>
+      
+    <div class="card" data-source="COS" data-sev="High"
+         data-resp="R2"
+         data-text="cos-01 bulk data-plane read (exfiltration) t1530 cdbdataplanerequests">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">COS-01</span>
+          <span class="ctitle">Bulk data-plane read (exfiltration)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r2">R2</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Exfiltration</span></div>
+          <div><span class="k">Technique</span><span class="v">T1530</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">&gt; 10,000 RU or &gt; 1 MB or &gt; 50 ops per identity/IP</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (AadPrincipalId), IP (ClientIpAddress), AzureResource</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">CDBDataPlaneRequests</span></div>
+        </div>
+        <p class="desc">A principal/IP consuming RUs or pulling bytes way above normal via Query/ReadFeed/Read: a sign of a collection dump.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>CDBDataPlaneRequests
+| where TimeGenerated &gt; ago(1h)
+| where OperationName in (&quot;Query&quot;,&quot;ReadFeed&quot;,&quot;Read&quot;)
+| summarize TotalRU = sum(RequestCharge), TotalBytes = sum(ResponseLength), Ops = count()
+    by AadPrincipalId, ClientIpAddress, DatabaseName, CollectionName
+| where TotalRU &gt; 10000 or TotalBytes &gt; 1000000 or Ops &gt; 50</code></pre>
+        </div>
+        <div class="resp-box r2-box">
+          <span class="resp-label">Response R2</span>
+          <p>Correlate with the principal&#x27;s normal pattern; if it&#x27;s exfiltration, revoke access, rotate keys and review the affected collection.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legit large analytics/ETL jobs. Tune thresholds per collection and exclude ETL SPNs.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness). StatusCode is an int in Cosmos.</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="COS" data-sev="Medium"
+         data-resp="R1"
+         data-text="cos-02 burst of denied access (401/403) — brute force t1110 cdbdataplanerequests">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">COS-02</span>
+          <span class="ctitle">Burst of denied access (401/403) — brute force</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-medium">Medium</span>
+          <span class="chip r1">R1</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Credential Access</span></div>
+          <div><span class="k">Technique</span><span class="v">T1110</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">15 minutes</span></div>
+          <div><span class="k">Look-back</span><span class="v">15 minutes</span></div>
+          <div><span class="k">Threshold</span><span class="v">&gt;= 10 401/403 responses from one IP</span></div>
+          <div><span class="k">Entities</span><span class="v">IP (ClientIpAddress)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">CDBDataPlaneRequests</span></div>
+        </div>
+        <p class="desc">High rate of unauthorized/denied access from one IP, a sign of brute force against Cosmos keys or tokens.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>CDBDataPlaneRequests
+| where TimeGenerated &gt; ago(1h)
+| where StatusCode in (401,403)
+| summarize Failures = count() by ClientIpAddress
+| where Failures &gt;= 10</code></pre>
+        </div>
+        <div class="resp-box r1-box">
+          <span class="resp-label">Response R1</span>
+          <p>Geolocate the IP; if hostile, block it on the account firewall and confirm no later request succeeded.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Misconfigured apps with expired keys. Correlate with recent deployments.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="COS" data-sev="High"
+         data-resp="R2"
+         data-text="cos-03 cosmos account key regeneration / listing t1552 azureactivity">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">COS-03</span>
+          <span class="ctitle">Cosmos account key regeneration / listing</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r2">R2</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Credential Access</span></div>
+          <div><span class="k">Technique</span><span class="v">T1552</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">regenerateKey or listKeys</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (Caller), IP (CallerIpAddress), AzureResource</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">AzureActivity</span></div>
+        </div>
+        <p class="desc">listKeys exposes the primary key and regenerateKey can be used to take control or cause a denial of service for legit apps.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>AzureActivity
+| where TimeGenerated &gt; ago(1h)
+| where OperationNameValue contains &quot;regeneratekey&quot; or OperationNameValue contains &quot;listkeys&quot;</code></pre>
+        </div>
+        <div class="resp-box r2-box">
+          <span class="resp-label">Response R2</span>
+          <p>Check against approved operations; if it&#x27;s an unauthorized listKeys, assume the key is compromised, rotate it and move to AAD/RBAC access.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> listKeys is frequent in deployments (ARM/Terraform). Filter out known automation SPNs.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="COS" data-sev="Medium"
+         data-resp="R1"
+         data-text="cos-04 data-plane access from an external ip t1078 cdbdataplanerequests">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">COS-04</span>
+          <span class="ctitle">Data-plane access from an external IP</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-medium">Medium</span>
+          <span class="chip r1">R1</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Valid Accounts</span></div>
+          <div><span class="k">Technique</span><span class="v">T1078</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">ClientIp outside corporate ranges</span></div>
+          <div><span class="k">Entities</span><span class="v">IP (ClientIpAddress), Account (AadPrincipalId)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">CDBDataPlaneRequests</span></div>
+        </div>
+        <p class="desc">Data operations from non-corporate addresses: possible access with stolen credentials or public exposure of the account.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>let Allow = dynamic([&quot;10.0.0.0/8&quot;,&quot;172.16.0.0/12&quot;,&quot;192.168.0.0/16&quot;]);
+CDBDataPlaneRequests
+| where TimeGenerated &gt; ago(1h)
+| where isnotempty(ClientIpAddress) and ipv4_is_in_any_range(ClientIpAddress, Allow) == false
+| summarize Ops = count(), Dbs = make_set(DatabaseName, 5) by ClientIpAddress, AadPrincipalId</code></pre>
+        </div>
+        <div class="resp-box r1-box">
+          <span class="resp-label">Response R1</span>
+          <p>Geolocate and correlate with the principal; if it&#x27;s illicit access, apply an IP firewall and force credential rotation.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Cloud services with a public IP or an unlisted VPN. Add approved CIDRs to Allow.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="COS" data-sev="High"
+         data-resp="R2"
+         data-text="cos-05 sensitive configuration changes (firewall / backup / account) t1578 / t1562 azureactivity">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">COS-05</span>
+          <span class="ctitle">Sensitive configuration changes (firewall / backup / account)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r2">R2</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Defense Evasion</span></div>
+          <div><span class="k">Technique</span><span class="v">T1578 / T1562</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">write/delete on databaseAccounts, firewallRules or backupPolicy</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (Caller), IP (CallerIpAddress), AzureResource</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">AzureActivity</span></div>
+        </div>
+        <p class="desc">Changes to the firewall, backup policy (PITR) or the account itself that can open access, disable recovery or set up sabotage.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>AzureActivity
+| where TimeGenerated &gt; ago(1h)
+| where OperationNameValue contains &quot;databaseaccounts/write&quot;
+    or OperationNameValue contains &quot;databaseaccounts/delete&quot;
+    or OperationNameValue contains &quot;firewallrules&quot;
+    or OperationNameValue contains &quot;backuppolic&quot;</code></pre>
+        </div>
+        <div class="resp-box r2-box">
+          <span class="resp-label">Response R2</span>
+          <p>Validate the change; if it disables backups or opens the firewall, revert it right away and verify PITR restore capability.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legit infrastructure changes. Require approval for firewall and backup policy.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="COS" data-sev="High"
+         data-resp="R2"
+         data-text="cos-06 primary-key use from an external ip (non-aad) t1078 cdbdataplanerequests">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">COS-06</span>
+          <span class="ctitle">Primary-key use from an external IP (non-AAD)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r2">R2</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Valid Accounts</span></div>
+          <div><span class="k">Technique</span><span class="v">T1078</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">AuthTokenType != AAD from an external IP</span></div>
+          <div><span class="k">Entities</span><span class="v">IP (ClientIpAddress), CloudApplication (AuthTokenType)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">CDBDataPlaneRequests</span></div>
+        </div>
+        <p class="desc">Primary-key (non-AAD) access from an external IP: a high-risk combo that suggests a leaked key being used outside the corporate network.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>let Allow = dynamic([&quot;10.0.0.0/8&quot;,&quot;172.16.0.0/12&quot;,&quot;192.168.0.0/16&quot;]);
+CDBDataPlaneRequests
+| where TimeGenerated &gt; ago(1h)
+| where AuthTokenType != &quot;AAD&quot;
+| where isnotempty(ClientIpAddress) and ipv4_is_in_any_range(ClientIpAddress, Allow) == false
+| summarize Ops = count() by ClientIpAddress, AuthTokenType</code></pre>
+        </div>
+        <div class="resp-box r2-box">
+          <span class="resp-label">Response R2</span>
+          <p>Assume the key is compromised: rotate it, block the IP and move the app to AAD/RBAC auth with Managed Identity.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legacy integrations still using keys. Inventory and migrate them; temporarily exclude their IPs.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+    </section>
+
+    <section class="source-section" id="src-PG" data-source="PG">
+      <div class="source-header">
+        <h2>PostgreSQL Flexible Server</h2>
+        <span class="count-pill">6 cases</span>
+      </div>
+      <div class="source-meta">
+        <div><span class="k">Connector / ingestion</span><span class="v">Server Diagnostic Settings. Categories: PostgreSQLLogs, PostgreSQLFlexSessions, PostgreSQLFlexQueryStoreRuntime. They land in AzureDiagnostics.</span></div>
+        <div><span class="k">Tables</span><span class="v mono">AzureDiagnostics (MICROSOFT.DBFORPOSTGRESQL), AzureActivity</span></div>
+        <div><span class="k">Note</span><span class="v">Requires log_connections/log_disconnections/pgaudit. The detail lives in Message; IP and user are pulled out with regex.</span></div>
+      </div>
+      
+    <div class="card" data-source="PG" data-sev="Medium"
+         data-resp="R1"
+         data-text="pg-01 postgresql authentication brute force t1110 azurediagnostics (postgresqllogs)">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">PG-01</span>
+          <span class="ctitle">PostgreSQL authentication brute force</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-medium">Medium</span>
+          <span class="chip r1">R1</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Credential Access</span></div>
+          <div><span class="k">Technique</span><span class="v">T1110</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">15 minutes</span></div>
+          <div><span class="k">Look-back</span><span class="v">15 minutes</span></div>
+          <div><span class="k">Threshold</span><span class="v">&gt;= 10 password failures from one IP</span></div>
+          <div><span class="k">Entities</span><span class="v">IP (SrcIp), Account (DbUser), AzureResource (Resource)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">AzureDiagnostics (PostgreSQLLogs)</span></div>
+        </div>
+        <p class="desc">Multiple &#x27;password authentication failed&#x27; from the same IP: brute force against database users.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>AzureDiagnostics
+| where TimeGenerated &gt; ago(1h)
+| where ResourceProvider == &quot;MICROSOFT.DBFORPOSTGRESQL&quot; and Category == &quot;PostgreSQLLogs&quot;
+| where Message contains &quot;password authentication failed&quot;
+| extend SrcIp = extract(@&#x27;host=(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})&#x27;, 1, Message),
+         DbUser = extract(@&#x27;for user &quot;([^&quot;]+)&quot;&#x27;, 1, Message)
+| summarize Failures = count(), Users = make_set(DbUser, 10) by SrcIp, Resource
+| where Failures &gt;= 10</code></pre>
+        </div>
+        <div class="resp-box r1-box">
+          <span class="resp-label">Response R1</span>
+          <p>Geolocate the IP; if hostile, block it on the server firewall and check there&#x27;s no later &#x27;connection authorized&#x27; from the same IP.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> An app with an expired password generates lots of failures. Correlate with deployments.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness). Requires log_connections enabled.</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="PG" data-sev="High"
+         data-resp="R2"
+         data-text="pg-02 admin account login from an external ip t1078 azurediagnostics (postgresqllogs)">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">PG-02</span>
+          <span class="ctitle">Admin account login from an external IP</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r2">R2</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Valid Accounts</span></div>
+          <div><span class="k">Technique</span><span class="v">T1078</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">connection authorized for an admin user from an external IP</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (DbUser), IP (SrcIp)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">AzureDiagnostics (PostgreSQLLogs)</span></div>
+        </div>
+        <p class="desc">Authorized connection by an admin account (azure_pg_admin, postgres, *admin) from outside the corporate network.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>let Allow = dynamic([&quot;10.0.0.0/8&quot;,&quot;172.16.0.0/12&quot;,&quot;192.168.0.0/16&quot;]);
+AzureDiagnostics
+| where TimeGenerated &gt; ago(1h)
+| where ResourceProvider == &quot;MICROSOFT.DBFORPOSTGRESQL&quot; and Category == &quot;PostgreSQLLogs&quot;
+| where Message contains &quot;connection authorized&quot;
+| extend DbUser = extract(@&#x27;user=([A-Za-z0-9_]+)&#x27;, 1, Message),
+         SrcIp = extract(@&#x27;host=(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})&#x27;, 1, Message)
+| where DbUser in (&quot;azure_pg_admin&quot;,&quot;azuresu&quot;,&quot;pg_admin&quot;,&quot;postgres&quot;) or DbUser contains &quot;admin&quot;
+| where isnotempty(SrcIp) and ipv4_is_in_any_range(SrcIp, Allow) == false</code></pre>
+        </div>
+        <div class="resp-box r2-box">
+          <span class="resp-label">Response R2</span>
+          <p>Confirm with the owner; if it&#x27;s not legit, revoke the session, rotate the admin password and restrict the firewall to corporate ranges.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> DBA connecting through an unlisted VPN. Add the admin CIDR to Allow.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="PG" data-sev="High"
+         data-resp="R2"
+         data-text="pg-03 dangerous execution: copy program / reading server files t1059 azurediagnostics (postgresqllogs)">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">PG-03</span>
+          <span class="ctitle">Dangerous execution: COPY PROGRAM / reading server files</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r2">R2</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Execution</span></div>
+          <div><span class="k">Technique</span><span class="v">T1059</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">COPY ... PROGRAM, CREATE EXTENSION, pg_read_server_files</span></div>
+          <div><span class="k">Entities</span><span class="v">AzureResource (Resource)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">AzureDiagnostics (PostgreSQLLogs)</span></div>
+        </div>
+        <p class="desc">COPY ... PROGRAM runs OS commands; pg_read_*_file reads server files. RCE/escalation paths inside PostgreSQL.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>AzureDiagnostics
+| where TimeGenerated &gt; ago(1h)
+| where ResourceProvider == &quot;MICROSOFT.DBFORPOSTGRESQL&quot; and Category == &quot;PostgreSQLLogs&quot;
+| where (Message contains &quot;COPY&quot; and Message contains &quot;PROGRAM&quot;)
+    or Message contains &quot;CREATE EXTENSION&quot; or Message contains &quot;pg_read_server_files&quot;
+    or Message contains &quot;pg_read_binary_file&quot;</code></pre>
+        </div>
+        <div class="resp-box r2-box">
+          <span class="resp-label">Response R2</span>
+          <p>Identify the user/query; if it&#x27;s abuse, revoke superuser privileges and review installed extensions.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> CREATE EXTENSION is common in migrations. Narrow it down to non-approved extensions.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness). Requires pgaudit/log_statement for max coverage.</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="PG" data-sev="High"
+         data-resp="R2"
+         data-text="pg-04 exfiltration via copy to / pg_dump t1567 azurediagnostics (postgresqllogs)">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">PG-04</span>
+          <span class="ctitle">Exfiltration via COPY TO / pg_dump</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r2">R2</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Exfiltration</span></div>
+          <div><span class="k">Technique</span><span class="v">T1567</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">COPY ... TO STDOUT, pg_dump or COPY to file</span></div>
+          <div><span class="k">Entities</span><span class="v">AzureResource (Resource)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">AzureDiagnostics (PostgreSQLLogs)</span></div>
+        </div>
+        <p class="desc">Data dumps through COPY TO STDOUT or pg_dump: the pattern of bulk extraction of the database contents.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>AzureDiagnostics
+| where TimeGenerated &gt; ago(1h)
+| where ResourceProvider == &quot;MICROSOFT.DBFORPOSTGRESQL&quot; and Category == &quot;PostgreSQLLogs&quot;
+| where (Message contains &quot;COPY&quot; and Message contains &quot;TO STDOUT&quot;)
+    or Message contains &quot;pg_dump&quot; or Message contains &quot;TO &#x27;/&quot;
+| summarize Exports = count(), Samples = make_set(Message, 5) by Resource
+| where Exports &gt;= 1</code></pre>
+        </div>
+        <div class="resp-box r2-box">
+          <span class="resp-label">Response R2</span>
+          <p>Correlate with scheduled backups; if it isn&#x27;t one, identify the actor, revoke access and review where the data went.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legit pg_dump backups. Exclude the scheduled backup window/user.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="PG" data-sev="High"
+         data-resp="R3"
+         data-text="pg-05 permissive firewall rule (0.0.0.0) on the server t1562.007 azureactivity">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">PG-05</span>
+          <span class="ctitle">Permissive firewall rule (0.0.0.0) on the server</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r3">R3</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Defense Evasion</span></div>
+          <div><span class="k">Technique</span><span class="v">T1562.007</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">firewallRules with 0.0.0.0 / 255.255.255.255</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (Caller), IP (CallerIpAddress), AzureResource</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">AzureActivity</span></div>
+        </div>
+        <p class="desc">Firewall rule that exposes the Flexible Server to the whole Internet, removing network isolation.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>AzureActivity
+| where TimeGenerated &gt; ago(1h)
+| where OperationNameValue contains &quot;flexibleservers/firewallrules/write&quot;
+| extend P = parse_json(Properties)
+| where tostring(P.startIpAddress) == &quot;0.0.0.0&quot; or tostring(P.endIpAddress) == &quot;255.255.255.255&quot;</code></pre>
+        </div>
+        <div class="resp-box r3-box">
+          <span class="resp-label">Response R3</span>
+          <p>Remove the rule, restore the approved ranges and review connections received during the exposure.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> The &#x27;Allow public access from Azure services&#x27; rule uses 0.0.0.0; validate intent.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="PG" data-sev="High"
+         data-resp="R2"
+         data-text="pg-06 auditing/logging disabled (pgaudit, log_connections) t1562 azureactivity">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">PG-06</span>
+          <span class="ctitle">Auditing/logging disabled (pgaudit, log_connections)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r2">R2</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Defense Evasion</span></div>
+          <div><span class="k">Technique</span><span class="v">T1562</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">configurations/write that turns off logging/pgaudit</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (Caller), AzureResource</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">AzureActivity</span></div>
+        </div>
+        <p class="desc">Server parameter changes that disable pgaudit or connection logging, reducing security visibility (anti-forensics).</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>AzureActivity
+| where TimeGenerated &gt; ago(1h)
+| where OperationNameValue contains &quot;flexibleservers/configurations/write&quot;
+| extend Cfg = tostring(parse_json(Properties).configurationName),
+         Val = tostring(parse_json(Properties).value)
+| where Cfg in (&quot;pgaudit.log&quot;,&quot;log_connections&quot;,&quot;log_disconnections&quot;,&quot;log_retention_days&quot;)
+    or Val in (&quot;off&quot;,&quot;none&quot;)</code></pre>
+        </div>
+        <div class="resp-box r2-box">
+          <span class="resp-label">Response R2</span>
+          <p>Revert the parameter to the approved secure config and find out why it was disabled and what happened during the log-less window.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legit performance tuning. Require approval for audit parameters.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness). parse_json(Properties).configurationName confirmed.</div>
+      </div>
+    </div>
+    </section>
+
+    <section class="source-section" id="src-RED" data-source="RED">
+      <div class="source-header">
+        <h2>Azure Cache for Redis (Basic / Standard / Premium)</h2>
+        <span class="count-pill">6 cases</span>
+      </div>
+      <div class="source-meta">
+        <div><span class="k">Connector / ingestion</span><span class="v">Diagnostic Settings: ConnectedClientList (Premium with networking only). Metrics via AzureMetrics. Control plane via AzureActivity.</span></div>
+        <div><span class="k">Tables</span><span class="v mono">ACRConnectedClientList, AzureMetrics, AzureActivity</span></div>
+        <div><span class="k">Note</span><span class="v">Redis has NO command-level log. Visibility = connected client list (Premium), metrics (connections) and control plane.</span></div>
+      </div>
+      
+    <div class="card" data-source="RED" data-sev="Medium"
+         data-resp="R1"
+         data-text="red-01 redis client connected from an external ip (premium) t1078 acrconnectedclientlist">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">RED-01</span>
+          <span class="ctitle">Redis client connected from an external IP (Premium)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-medium">Medium</span>
+          <span class="chip r1">R1</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Valid Accounts</span></div>
+          <div><span class="k">Technique</span><span class="v">T1078</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">ClientIp outside corporate ranges</span></div>
+          <div><span class="k">Entities</span><span class="v">IP (ClientIp), AzureResource (CacheName)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">ACRConnectedClientList</span></div>
+        </div>
+        <p class="desc">Clients connected to the cache from non-corporate addresses: possible unauthorized access or public exposure of the instance.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>let Allow = dynamic([&quot;10.0.0.0/8&quot;,&quot;172.16.0.0/12&quot;,&quot;192.168.0.0/16&quot;]);
+ACRConnectedClientList
+| where TimeGenerated &gt; ago(1h)
+| where isnotempty(ClientIp) and ipv4_is_in_any_range(ClientIp, Allow) == false
+| summarize Conns = sum(ClientCount), Caches = make_set(CacheName, 5) by ClientIp</code></pre>
+        </div>
+        <div class="resp-box r1-box">
+          <span class="resp-label">Response R1</span>
+          <p>Geolocate the IP; if it&#x27;s illicit, restrict access with firewall/private endpoint and rotate the Redis access key.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Only Premium with VNet emits this table. Add legit service CIDRs to Allow.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness). Redis doesn&#x27;t log at command level.</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="RED" data-sev="Medium"
+         data-resp="R1"
+         data-text="red-02 spike of distinct clients per cache (abuse / scanning) t1499 acrconnectedclientlist">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">RED-02</span>
+          <span class="ctitle">Spike of distinct clients per cache (abuse / scanning)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-medium">Medium</span>
+          <span class="chip r1">R1</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Impact</span></div>
+          <div><span class="k">Technique</span><span class="v">T1499</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">&gt; 40 distinct client IPs against one cache</span></div>
+          <div><span class="k">Entities</span><span class="v">AzureResource (CacheName)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">ACRConnectedClientList</span></div>
+        </div>
+        <p class="desc">An anomalous number of distinct clients connecting can mean scanning, abuse or a botnet using the cache.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>ACRConnectedClientList
+| where TimeGenerated &gt; ago(1h)
+| summarize DistinctClients = dcount(ClientIp) by CacheName
+| where DistinctClients &gt; 40</code></pre>
+        </div>
+        <div class="resp-box r1-box">
+          <span class="resp-label">Response R1</span>
+          <p>Review where the clients come from; if unexpected, apply the firewall and review connection metrics (RED-05).</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Apps with many instances/pods generate many IPs. Tune the threshold to the real deployment size.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="RED" data-sev="High"
+         data-resp="R2"
+         data-text="red-03 redis access key regeneration t1552 azureactivity">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">RED-03</span>
+          <span class="ctitle">Redis access key regeneration</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r2">R2</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Credential Access</span></div>
+          <div><span class="k">Technique</span><span class="v">T1552</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">regenerateKey</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (Caller), IP (CallerIpAddress), AzureResource</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">AzureActivity</span></div>
+        </div>
+        <p class="desc">Regenerating the access key can be used to hijack access or cause a denial of service for legit apps.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>AzureActivity
+| where TimeGenerated &gt; ago(1h)
+| where OperationNameValue contains &quot;regeneratekey&quot;</code></pre>
+        </div>
+        <div class="resp-box r2-box">
+          <span class="resp-label">Response R2</span>
+          <p>Check against approved operations; if not approved, find out who got the new key and restore access for the affected apps.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Planned key rotation. Correlate with known rotation processes.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="RED" data-sev="High"
+         data-resp="R2"
+         data-text="red-04 non-ssl port enabled on redis (evasion) t1562 azureactivity">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">RED-04</span>
+          <span class="ctitle">Non-SSL port enabled on Redis (evasion)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r2">R2</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Defense Evasion</span></div>
+          <div><span class="k">Technique</span><span class="v">T1562</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">write with enableNonSslPort = true</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (Caller), AzureResource</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">AzureActivity</span></div>
+        </div>
+        <p class="desc">Enabling the non-TLS port (6379) exposes Redis traffic in clear text, making data and credential sniffing easy.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>AzureActivity
+| where TimeGenerated &gt; ago(1h)
+| where OperationNameValue contains &quot;cache/redis/write&quot;
+| extend P = parse_json(Properties)
+| where tostring(P.enableNonSslPort) =~ &quot;true&quot;</code></pre>
+        </div>
+        <div class="resp-box r2-box">
+          <span class="resp-label">Response R2</span>
+          <p>Disable the non-SSL port right away and check whether there were clear-text connections during the exposure window.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Rarely legit. Treat it almost always as a hardening drift.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness). parse_json(Properties).enableNonSslPort confirmed.</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="RED" data-sev="Medium"
+         data-resp="R1"
+         data-text="red-05 spike of concurrent connections (dos / abuse) t1499 azuremetrics">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">RED-05</span>
+          <span class="ctitle">Spike of concurrent connections (DoS / abuse)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-medium">Medium</span>
+          <span class="chip r1">R1</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Impact</span></div>
+          <div><span class="k">Technique</span><span class="v">T1499</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">15 minutes</span></div>
+          <div><span class="k">Look-back</span><span class="v">15 minutes</span></div>
+          <div><span class="k">Threshold</span><span class="v">max connectedclients &gt; 1000</span></div>
+          <div><span class="k">Entities</span><span class="v">AzureResource (Resource)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">AzureMetrics</span></div>
+        </div>
+        <p class="desc">A very high max of concurrent connections can mean resource exhaustion, a connection leak or a denial-of-service attack.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>AzureMetrics
+| where TimeGenerated &gt; ago(1h)
+| where MetricName == &quot;connectedclients&quot;
+| summarize MaxConns = max(Maximum) by Resource
+| where MaxConns &gt; 1000</code></pre>
+        </div>
+        <div class="resp-box r1-box">
+          <span class="resp-label">Response R1</span>
+          <p>Correlate with RED-02; if it&#x27;s abuse, apply limits/firewall, and scale capacity if it&#x27;s legit load.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legit traffic spikes. Tune the threshold to your SKU&#x27;s limit.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness). Avoided the real() cast over case().</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="RED" data-sev="High"
+         data-resp="R3"
+         data-text="red-06 destructive / import-export operations on the cache t1485 azureactivity">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">RED-06</span>
+          <span class="ctitle">Destructive / import-export operations on the cache</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r3">R3</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Impact</span></div>
+          <div><span class="k">Technique</span><span class="v">T1485</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">export/import/delete/forceReboot</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (Caller), AzureResource</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">AzureActivity</span></div>
+        </div>
+        <p class="desc">Export (possible dataset exfiltration), import (tampering), delete or forceReboot (destruction/availability) on the Redis instance.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>AzureActivity
+| where TimeGenerated &gt; ago(1h)
+| where OperationNameValue contains &quot;redis/export&quot; or OperationNameValue contains &quot;redis/import&quot;
+    or OperationNameValue contains &quot;redis/delete&quot; or OperationNameValue contains &quot;forcereboot&quot;</code></pre>
+        </div>
+        <div class="resp-box r3-box">
+          <span class="resp-label">Response R3</span>
+          <p>Check against approved operations; if not approved, disable the actor, and for exports review the destination storage for dumped data.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Planned maintenance. Correlate with authorized change windows.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+    </section>
+
+    <section class="source-section" id="src-BLOB" data-source="BLOB">
+      <div class="source-header">
+        <h2>Blob Storage / ADLS Gen2 / Change Feed</h2>
+        <span class="count-pill">6 cases</span>
+      </div>
+      <div class="source-meta">
+        <div><span class="k">Connector / ingestion</span><span class="v">Blob resource Diagnostic Settings. Categories: StorageRead, StorageWrite, StorageDelete -&gt; StorageBlobLogs. Control plane via AzureActivity.</span></div>
+        <div><span class="k">Tables</span><span class="v mono">StorageBlobLogs, AzureActivity</span></div>
+        <div><span class="k">Note</span><span class="v">StorageBlobLogs.StatusCode is a string. AuthenticationType tells Anonymous/SAS/AccountKey/OAuth apart. ObjectKey = blob path.</span></div>
+      </div>
+      
+    <div class="card" data-source="BLOB" data-sev="High"
+         data-resp="R2"
+         data-text="blob-01 mass blob download (exfiltration) t1530 storagebloblogs">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">BLOB-01</span>
+          <span class="ctitle">Mass blob download (exfiltration)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r2">R2</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Exfiltration</span></div>
+          <div><span class="k">Technique</span><span class="v">T1530</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">&gt; 1 GB downloaded or &gt; 1000 GetBlob per actor/IP</span></div>
+          <div><span class="k">Entities</span><span class="v">IP (CallerIpAddress), Account (RequesterObjectId), AzureResource (AccountName)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">StorageBlobLogs</span></div>
+        </div>
+        <p class="desc">An actor/IP downloading a volume or number of objects way above normal: the pattern of a container dump.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>StorageBlobLogs
+| where TimeGenerated &gt; ago(1h)
+| where OperationName == &quot;GetBlob&quot;
+| summarize TotalBytes = sum(ResponseBodySize), Ops = count()
+    by CallerIpAddress, RequesterObjectId, AccountName
+| where TotalBytes &gt; 1000000000 or Ops &gt; 1000</code></pre>
+        </div>
+        <div class="resp-box r2-box">
+          <span class="resp-label">Response R2</span>
+          <p>Correlate with the actor&#x27;s pattern; if it&#x27;s exfiltration, revoke the token/SAS, firewall the IP and review the objects accessed.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legit large-volume backups/replication. Exclude known service identities.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness). StatusCode is a string.</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="BLOB" data-sev="High"
+         data-resp="R2"
+         data-text="blob-02 successful anonymous blob access (public exposure) t1190 storagebloblogs">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">BLOB-02</span>
+          <span class="ctitle">Successful anonymous blob access (public exposure)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r2">R2</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Initial Access</span></div>
+          <div><span class="k">Technique</span><span class="v">T1190</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">AuthenticationType Anonymous with a 2xx response</span></div>
+          <div><span class="k">Entities</span><span class="v">IP (CallerIpAddress), AzureResource (AccountName)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">StorageBlobLogs</span></div>
+        </div>
+        <p class="desc">Successful anonymous access means public containers: data leakage or an initial-access surface.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>StorageBlobLogs
+| where TimeGenerated &gt; ago(1h)
+| where AuthenticationType == &quot;Anonymous&quot;
+| where StatusCode startswith &quot;2&quot;
+| summarize Ops = count(), Objects = make_set(ObjectKey, 10) by CallerIpAddress, AccountName</code></pre>
+        </div>
+        <div class="resp-box r2-box">
+          <span class="resp-label">Response R2</span>
+          <p>Disable public access on the container/account, review which objects were served and assess the impact of the exposed data.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legitimately public static sites/CDN. Exclude those specific accounts/containers.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="BLOB" data-sev="Medium"
+         data-resp="R2"
+         data-text="blob-03 sas access from an external ip t1567 storagebloblogs">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">BLOB-03</span>
+          <span class="ctitle">SAS access from an external IP</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-medium">Medium</span>
+          <span class="chip r2">R2</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Exfiltration</span></div>
+          <div><span class="k">Technique</span><span class="v">T1567</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">AuthenticationType SAS from a non-corporate IP</span></div>
+          <div><span class="k">Entities</span><span class="v">IP (CallerIpAddress), AzureResource (AccountName)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">StorageBlobLogs</span></div>
+        </div>
+        <p class="desc">SAS tokens used from external addresses: possibly a leaked token used outside the corporate network.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>let Allow = dynamic([&quot;10.0.0.0/8&quot;,&quot;172.16.0.0/12&quot;,&quot;192.168.0.0/16&quot;]);
+StorageBlobLogs
+| where TimeGenerated &gt; ago(1h)
+| where AuthenticationType == &quot;SAS&quot;
+| where isnotempty(CallerIpAddress) and ipv4_is_in_any_range(CallerIpAddress, Allow) == false
+| summarize Ops = count() by CallerIpAddress, AccountName</code></pre>
+        </div>
+        <div class="resp-box r2-box">
+          <span class="resp-label">Response R2</span>
+          <p>If the SAS wasn&#x27;t meant for external use, revoke it (rotate the signing key) and apply SAS policies with IP restrictions.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legit external partners/services using SAS. Keep an allowlist of their IPs.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="BLOB" data-sev="High"
+         data-resp="R4"
+         data-text="blob-04 mass deletion of blobs/containers (destruction) t1485 storagebloblogs">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">BLOB-04</span>
+          <span class="ctitle">Mass deletion of blobs/containers (destruction)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r4">R4</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Impact</span></div>
+          <div><span class="k">Technique</span><span class="v">T1485</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">15 minutes</span></div>
+          <div><span class="k">Look-back</span><span class="v">15 minutes</span></div>
+          <div><span class="k">Threshold</span><span class="v">&gt;= 50 DeleteBlob/DeleteContainer per actor/IP</span></div>
+          <div><span class="k">Entities</span><span class="v">IP (CallerIpAddress), Account (RequesterObjectId), AzureResource</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">StorageBlobLogs</span></div>
+        </div>
+        <p class="desc">Mass deletion of objects or containers: data destruction, ransomware or evidence wiping.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>StorageBlobLogs
+| where TimeGenerated &gt; ago(1h)
+| where OperationName in (&quot;DeleteBlob&quot;,&quot;DeleteContainer&quot;)
+| summarize Deletes = count(), Objects = dcount(ObjectKey)
+    by CallerIpAddress, RequesterObjectId, AccountName
+| where Deletes &gt;= 50</code></pre>
+        </div>
+        <div class="resp-box r4-box">
+          <span class="resp-label">Response R4</span>
+          <p>Preserve evidence, restore from soft-delete/versioning/backup, disable the actor and open an IR ticket for data destruction.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legit cleanup/retention jobs. Exclude known lifecycle-management identities.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="BLOB" data-sev="High"
+         data-resp="R2"
+         data-text="blob-05 executable/webshell upload (malware staging) t1608 / t1105 storagebloblogs">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">BLOB-05</span>
+          <span class="ctitle">Executable/webshell upload (malware staging)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r2">R2</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Persistence</span></div>
+          <div><span class="k">Technique</span><span class="v">T1608 / T1105</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">PutBlob of executable extensions (exe, ps1, aspx, jsp...)</span></div>
+          <div><span class="k">Entities</span><span class="v">IP (CallerIpAddress), Account (RequesterObjectId), AzureResource</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">StorageBlobLogs</span></div>
+        </div>
+        <p class="desc">Uploading binaries/scripts/webshells to storage, used to stage malware or serve payloads.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>StorageBlobLogs
+| where TimeGenerated &gt; ago(1h)
+| where OperationName in (&quot;PutBlob&quot;,&quot;PutBlockList&quot;)
+| extend Ext = tolower(extract(@&#x27;\.([a-z0-9]{2,5})$&#x27;, 1, tolower(ObjectKey)))
+| where Ext in (&quot;exe&quot;,&quot;dll&quot;,&quot;ps1&quot;,&quot;aspx&quot;,&quot;jsp&quot;,&quot;php&quot;,&quot;sh&quot;,&quot;bat&quot;,&quot;cmd&quot;,&quot;scr&quot;,&quot;jar&quot;)
+| summarize Ops = count(), Files = make_set(ObjectKey, 10)
+    by CallerIpAddress, RequesterObjectId, AccountName</code></pre>
+        </div>
+        <div class="resp-box r2-box">
+          <span class="resp-label">Response R2</span>
+          <p>Review the uploaded files; if malicious, quarantine them, identify the identity/IP and check whether they were served/executed.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Deployment pipelines uploading artifacts (jar, dll). Exclude known artifact containers.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness). Extension extract() confirmed.</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="BLOB" data-sev="High"
+         data-resp="R2"
+         data-text="blob-06 sensitive storage control-plane changes t1552 azureactivity">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">BLOB-06</span>
+          <span class="ctitle">Sensitive storage control-plane changes</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r2">R2</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Credential Access</span></div>
+          <div><span class="k">Technique</span><span class="v">T1552</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">regenerateKey / listKeys / networkRuleSet / storageAccounts write</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (Caller), IP (CallerIpAddress), AzureResource</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">AzureActivity</span></div>
+        </div>
+        <p class="desc">listKeys/regenerateKey expose or rotate account keys; networkRuleSet changes can open the storage firewall.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>AzureActivity
+| where TimeGenerated &gt; ago(1h)
+| where OperationNameValue contains &quot;storageaccounts/regeneratekey&quot;
+    or OperationNameValue contains &quot;storageaccounts/listkeys&quot;
+    or OperationNameValue contains &quot;networkruleset&quot;
+    or OperationNameValue contains &quot;storageaccounts/write&quot;</code></pre>
+        </div>
+        <div class="resp-box r2-box">
+          <span class="resp-label">Response R2</span>
+          <p>Check against approved operations; if it&#x27;s an unauthorized listKeys, assume the key is compromised, rotate it and move to AAD/Managed Identity access.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> listKeys is frequent in ARM/Terraform deployments. Filter out automation SPNs.</div>
+        <div class="val badge-sim">Validated (simulated) — Validated (harness).</div>
+      </div>
+    </div>
+    </section>
+
+    <section class="source-section" id="src-DV" data-source="DV">
+      <div class="source-header">
+        <h2>Dataverse (Dynamics 365)</h2>
+        <span class="count-pill">6 cases</span>
+      </div>
+      <div class="source-meta">
+        <div><span class="k">Connector / ingestion</span><span class="v">Dataverse connector -&gt; DataverseActivity. Was ALREADY INGESTED in the original workspace (validated with real data).</span></div>
+        <div><span class="k">Tables</span><span class="v mono">DataverseActivity</span></div>
+        <div><span class="k">Note</span><span class="v">The real verb lives in Message (Operation is always CrmDefaultActivity). EntityName observed: systemuser/authentication/Unknown. UserType: Regular/Admin.</span></div>
+      </div>
+      
+    <div class="card" data-source="DV" data-sev="High"
+         data-resp="R2"
+         data-text="dv-01 bulk record export / read (exfiltration) t1567 dataverseactivity">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">DV-01</span>
+          <span class="ctitle">Bulk record export / read (exfiltration)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r2">R2</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Exfiltration</span></div>
+          <div><span class="k">Technique</span><span class="v">T1567</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 day</span></div>
+          <div><span class="k">Threshold</span><span class="v">Export / RetrieveMultiple activity per user</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (UserId/UserUpn), IP (ClientIp)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">DataverseActivity</span></div>
+        </div>
+        <p class="desc">Users running export operations or bulk reads (RetrieveMultiple) on entities: a CRM data extraction pattern.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>DataverseActivity
+| where TimeGenerated &gt; ago(1d)
+| where Message contains &quot;Export&quot; or Message contains &quot;RetrieveMultiple&quot;
+| summarize Events = count(), Entities = make_set(EntityName, 20) by UserId, UserUpn, ClientIp
+| where Events &gt;= 1
+| project UserId, UserUpn, ClientIp, Events, Entities</code></pre>
+        </div>
+        <div class="resp-box r2-box">
+          <span class="resp-label">Response R2</span>
+          <p>Correlate with the user&#x27;s role and usual pattern; if it&#x27;s exfiltration, revoke the session and review the exported entities.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legit reports/integrations use RetrieveMultiple. Raise the Events threshold to the real volume and exclude integration service accounts.</div>
+        <div class="val badge-real">Validated (real data) — Validated against REAL DATA (DataverseActivity). The verb is in Message.</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="DV" data-sev="Medium"
+         data-resp="R1"
+         data-text="dv-02 user operating from multiple ips (compromised account / impossible travel) t1078 dataverseactivity">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">DV-02</span>
+          <span class="ctitle">User operating from multiple IPs (compromised account / impossible travel)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-medium">Medium</span>
+          <span class="chip r1">R1</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Valid Accounts</span></div>
+          <div><span class="k">Technique</span><span class="v">T1078</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 day</span></div>
+          <div><span class="k">Threshold</span><span class="v">&gt;= 3 distinct IPs per user</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (UserId/UserUpn), IP</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">DataverseActivity</span></div>
+        </div>
+        <p class="desc">The same user operating from several IPs in a short time can mean shared/compromised credentials or impossible travel.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>DataverseActivity
+| where TimeGenerated &gt; ago(1d)
+| where isnotempty(ClientIp)
+| summarize IPs = dcount(ClientIp), IpSet = make_set(ClientIp, 50) by UserId, UserUpn
+| where IPs &gt;= 3
+| project UserId, UserUpn, IPs, IpSet</code></pre>
+        </div>
+        <div class="resp-box r1-box">
+          <span class="resp-label">Response R1</span>
+          <p>Geolocate the IPs; if there&#x27;s impossible travel, force MFA re-authentication and review the suspicious session&#x27;s activity.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Mobile/VPN users with changing IPs. Correlate with geolocation before escalating.</div>
+        <div class="val badge-real">Validated (real data) — Validated against REAL DATA (DataverseActivity).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="DV" data-sev="High"
+         data-resp="R4"
+         data-text="dv-03 anomalous volume of modify/delete operations (impact) t1485 / t1565 dataverseactivity">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">DV-03</span>
+          <span class="ctitle">Anomalous volume of modify/delete operations (impact)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r4">R4</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Impact</span></div>
+          <div><span class="k">Technique</span><span class="v">T1485 / T1565</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">&gt;= 50 write/delete operations per user</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (UserId/UserUpn), IP (ClientIp)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">DataverseActivity</span></div>
+        </div>
+        <p class="desc">Burst of BulkDelete/Delete/Update/SetState/Upsert by one user: a sign of mass tampering or destruction of business data.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>DataverseActivity
+| where TimeGenerated &gt; ago(1h)
+| where Message in (&quot;BulkDelete&quot;,&quot;Delete&quot;,&quot;Update&quot;,&quot;SetState&quot;,&quot;Upsert&quot;)
+| summarize Ops = count(), OpTypes = make_set(Message, 10), Entities = make_set(EntityName, 20)
+    by UserId, UserUpn, ClientIp
+| where Ops &gt;= 50
+| project UserId, UserUpn, ClientIp, Ops, OpTypes, Entities</code></pre>
+        </div>
+        <div class="resp-box r4-box">
+          <span class="resp-label">Response R4</span>
+          <p>Preserve evidence, assess restoring the affected records, disable the account if it&#x27;s destruction and open an IR ticket.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legit data loads/migrations. Exclude integration/ETL accounts and tune the threshold.</div>
+        <div class="val badge-real">Validated (real data) — Validated against REAL DATA (DataverseActivity).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="DV" data-sev="High"
+         data-resp="R3"
+         data-text="dv-04 systemuser provisioning + role/team changes (escalation/persistence) t1098 / t1136 dataverseactivity">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">DV-04</span>
+          <span class="ctitle">systemuser provisioning + role/team changes (escalation/persistence)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r3">R3</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Escalation / Persistence</span></div>
+          <div><span class="k">Technique</span><span class="v">T1098 / T1136</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 day</span></div>
+          <div><span class="k">Threshold</span><span class="v">Create/Associate/Disassociate on systemuser</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (UserId/UserUpn), IP (ClientIp)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">DataverseActivity</span></div>
+        </div>
+        <p class="desc">New system users and role/team membership changes (Associate/Disassociate) on systemuser: privilege escalation and persistence in Dataverse.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>DataverseActivity
+| where TimeGenerated &gt; ago(1d)
+| where EntityName == &quot;systemuser&quot; and Message in (&quot;Create&quot;,&quot;Associate&quot;,&quot;Disassociate&quot;)
+| summarize Changes = count(), Verbs = make_set(Message, 10) by UserId, UserUpn, ClientIp
+| where Changes &gt;= 1
+| project UserId, UserUpn, ClientIp, Changes, Verbs</code></pre>
+        </div>
+        <div class="resp-box r3-box">
+          <span class="resp-label">Response R3</span>
+          <p>Check against access management; if not authorized, revert the role/team membership and disable the created account.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Legit user onboarding. Require approval for role/team changes.</div>
+        <div class="val badge-real">Validated (real data) — Validated against REAL DATA. ADAPTED: uses systemuser + Associate/Disassociate (there were no plugin/workflow events in the real data).</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="DV" data-sev="Medium"
+         data-resp="R1"
+         data-text="dv-05 privilege enumeration / recon (discovery) t1087 / t1069 dataverseactivity">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">DV-05</span>
+          <span class="ctitle">Privilege enumeration / recon (discovery)</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-medium">Medium</span>
+          <span class="chip r1">R1</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Discovery</span></div>
+          <div><span class="k">Technique</span><span class="v">T1087 / T1069</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 hour</span></div>
+          <div><span class="k">Threshold</span><span class="v">&gt;= 50 privilege/metadata enumeration calls</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (UserId/UserUpn), IP (ClientIp)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">DataverseActivity</span></div>
+        </div>
+        <p class="desc">High volume of RetrieveUserPrivileges / RetrieveAllEntities and friends: permission and schema recon ahead of escalation or exfiltration.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>DataverseActivity
+| where TimeGenerated &gt; ago(1h)
+| where Message in (&quot;RetrieveUserPrivileges&quot;,&quot;RetrieveUsersPrivilegesThroughTeams&quot;,
+    &quot;RetrieveUserPrivilegeByPrivilegeName&quot;,&quot;RetrieveAllEntities&quot;,&quot;RetrieveTotalRecordCount&quot;,
+    &quot;RetrieveAllOptionSets&quot;)
+| summarize Recon = count(), Verbs = make_set(Message, 10), Ents = make_set(EntityName, 10)
+    by UserId, UserUpn, ClientIp
+| where Recon &gt;= 50
+| project UserId, UserUpn, ClientIp, Recon, Verbs, Ents</code></pre>
+        </div>
+        <div class="resp-box r1-box">
+          <span class="resp-label">Response R1</span>
+          <p>Correlate with UEBA; if the pattern looks like recon by an unusual actor, escalate to R2 and watch for follow-up write/export actions.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> The D365 client makes these calls routinely on load; set the threshold above the normal per-user volume.</div>
+        <div class="val badge-real">Validated (real data) — Validated against REAL DATA. ADAPTED from plugin persistence (0 events) to privilege enumeration, which does exist in the data.</div>
+      </div>
+    </div>
+
+    <div class="card" data-source="DV" data-sev="High"
+         data-resp="R2"
+         data-text="dv-06 sensitive activity by privileged (admin) accounts t1078.004 dataverseactivity">
+      <div class="card-head" onclick="toggleCard(this)">
+        <div class="card-head-left">
+          <span class="cid">DV-06</span>
+          <span class="ctitle">Sensitive activity by privileged (Admin) accounts</span>
+        </div>
+        <div class="card-head-right">
+          <span class="chip sev-high">High</span>
+          <span class="chip r2">R2</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="meta-grid">
+          <div><span class="k">MITRE tactic</span><span class="v">Valid Accounts</span></div>
+          <div><span class="k">Technique</span><span class="v">T1078.004</span></div>
+          <div><span class="k">Rule frequency</span><span class="v">1 hour</span></div>
+          <div><span class="k">Look-back</span><span class="v">1 day</span></div>
+          <div><span class="k">Threshold</span><span class="v">Sensitive operations run by UserType Admin</span></div>
+          <div><span class="k">Entities</span><span class="v">Account (UserId/UserUpn), IP (ClientIp)</span></div>
+          <div class="wide"><span class="k">Tables</span><span class="v mono">DataverseActivity</span></div>
+        </div>
+        <p class="desc">Accounts with UserType Admin running sensitive operations (BulkDelete, component export, user creation/changes, SetState): privileged account abuse.</p>
+        <div class="kql-block">
+          <div class="kql-head">
+            <span>KQL</span>
+            <button class="copy-btn" onclick="copyKql(this)">Copy</button>
+          </div>
+          <pre class="kql"><code>DataverseActivity
+| where TimeGenerated &gt; ago(1d)
+| where UserType == &quot;Admin&quot;
+| where Message in (&quot;BulkDelete&quot;,&quot;ExportComponentVersionFile&quot;,&quot;Create&quot;,&quot;Associate&quot;,
+    &quot;Disassociate&quot;,&quot;SetState&quot;,&quot;Update&quot;)
+| summarize AdminOps = count(), Verbs = make_set(Message, 10), Ents = make_set(EntityName, 10)
+    by UserId, UserUpn, ClientIp
+| where AdminOps &gt;= 1
+| project UserId, UserUpn, ClientIp, AdminOps, Verbs, Ents</code></pre>
+        </div>
+        <div class="resp-box r2-box">
+          <span class="resp-label">Response R2</span>
+          <p>Verify the admin action is expected; if not, revoke the session, review the scope of the change and apply just-in-time access to privileged accounts.</p>
+        </div>
+        <div class="fp"><strong>False positives:</strong> Admins do these things legitimately. Raise the threshold and/or restrict to specific sensitive entities to cut noise.</div>
+        <div class="val badge-real">Validated (real data) — Validated against REAL DATA. ADAPTED to sensitive UserType=Admin activity (the data had no genuine role changes).</div>
+      </div>
+    </div>
+    </section>
+
+  <div class="notes-section">
+    <div class="source-header"><h2>Implementation notes and recommendations</h2></div>
+    <div class="note"><h3>Turn on the connectors / Diagnostic Settings</h3><p>Except for sources you already ingest, each one needs its data connector or the resource&#x27;s Diagnostic Settings pointed at your Sentinel workspace. I recommend governing this with Azure Policy (DeployIfNotExists) to force log shipping on every instance, current and future.</p></div>
+<div class="note"><h3>Collection mode: resource-specific vs AzureDiagnostics</h3><p>Many resources let you choose between dedicated tables (resource-specific, e.g. StorageBlobLogs, ADXCommand) and the generic AzureDiagnostics table. The KQL in this report assumes dedicated tables where they exist and AzureDiagnostics for PostgreSQL. IMPORTANT: after enabling each connector, re-check the exact column names in your workspace, because they change between the two modes.</p></div>
+<div class="note"><h3>KQL validation status</h3><p>All 54 KQL queries ran in the Sentinel data lake KQL engine. Dataverse (DV-01..06) was validated against REAL data already ingested. The other 8 sources were validated with a schema-accurate harness mirroring the real Azure Monitor tables (it checks syntax, column names, operators, JSON parsing and detection logic). When you turn on each connector, run each query against real data to calibrate thresholds.</p></div>
+<div class="note"><h3>Must-do customizations before deploying</h3><p>Replace the RFC1918 allowlist ranges with your real corporate CIDRs; change &#x27;contoso.com&#x27; (AIR-06) to your real domain; change &#x27;corpstorage.blob.core.windows.net&#x27; (ADX-01) to the FQDN of your approved storage; fill in the CI/CD SPN allowlists (ADF-02, SYN-06). Numeric thresholds are starting points: tune them with 1-2 weeks of baseline per resource.</p></div>
+<div class="note"><h3>UEBA and baselines</h3><p>Turn on UEBA in Sentinel to enrich Account/IP and unlock the R1 responses (impossible travel, peer group, first time an actor/resource is seen). Some rules (ADX-04) already include a dynamic baseline; the rest benefit from watchlists of approved actors and IPs.</p></div>
+<div class="note"><h3>Known observability limits</h3><p>Redis doesn&#x27;t log at command level: visibility is limited to ACRConnectedClientList (Premium with VNet only), metrics and control plane. ADX/ADXQuery don&#x27;t include the client IP (pivot on Principal/User). SynapseRbacOperations/GatewayApiRequests don&#x27;t expose the IP either. Keep it in mind when mapping entities and designing triage.</p></div>
+<div class="note"><h3>Recommended quick wins</h3><p>Start with Dataverse (DV-01..06 are ready to go if it&#x27;s already ingested), Blob Storage and PostgreSQL Flexible Server: they cover the most exfiltration/impact surface for the least enablement effort. ADF/Airflow/Synapse/ADX add coverage of the analytics pipeline and the control plane.</p></div>
+<div class="note"><h3>Entity mapping and automation (SOAR)</h3><p>Map the Account, IP, AzureResource and CloudApplication entities in every rule so the R2/R3 responses can be automated with Playbooks (Logic Apps): revoke session (AAD), disable account/SPN, block IP on the firewall, rotate key/SAS, pause pipeline/trigger or isolate the resource.</p></div>
+<div class="note"><h3>Deployment artifacts (not included here)</h3><p>The original project also exported the rules as an ARM template, per-rule YAML (Sentinel Repositories / Content Hub format) and a CSV summary. Those exports aren&#x27;t part of this repo: use the KQL in each card to create the Scheduled rules in your own workspace.</p></div>
+<div class="note"><h3>How to deploy in your environment</h3><p>Portal: Microsoft Sentinel &gt; Analytics &gt; Create &gt; Scheduled query rule, paste the KQL from the card and use the suggested frequency/lookback/threshold. Map entities (Account, IP, AzureResource). For CI/CD, keep the rules as YAML in a repo connected through Sentinel Repositories.</p></div>
+<div class="note"><h3>Parameters for your rules</h3><p>queryFrequency = proposed frequency; queryPeriod = the query&#x27;s real window (ago()); triggerOperator=GreaterThan and triggerThreshold=0 because the threshold is already baked into the KQL (where ... &gt;= N). Severity: Sentinel Scheduled rules only support High/Medium/Low, so &#x27;Critical&#x27; maps to High (keep the Critical label in the title and description). createIncident=true; incident grouping off by default (adjustable).</p></div>
+<div class="note"><h3>Before you enable: checklist</h3><p>Set workspaceName to your own; confirm every connector is ingesting and re-check column names (resource-specific vs AzureDiagnostics), since they affect both the &#x27;query&#x27; and the &#x27;entityMappings&#x27;; calibrate thresholds with 1-2 weeks of baseline; fill in allowlists and domains. Deploy rules disabled first and enable them after tuning.</p></div>
+  </div>
+
+  <footer>
+    54 detections validated in the Sentinel data lake KQL engine ·
+    Dataverse against real data; the rest with a schema-accurate harness of the Azure Monitor tables.
+  </footer>
+</div>
+
+<script>
+function toggleCard(head) { head.parentElement.classList.toggle('open'); }
+function copyKql(btn) {
+  var codeEl = btn.closest('.kql-block').querySelector('code');
+  var code = codeEl.getAttribute('data-raw'); if (code === null) { code = codeEl.innerText; }
+  navigator.clipboard.writeText(code).then(function() {
+    var t = btn.textContent; btn.textContent = 'Copied!'; btn.classList.add('done');
+    setTimeout(function() { btn.textContent = t; btn.classList.remove('done'); }, 1400);
+  });
+}
+function applyFilters() {
+  var q = document.getElementById('search').value.trim().toLowerCase();
+  var src = document.getElementById('fSource').value;
+  var sev = document.getElementById('fSev').value;
+  var resp = document.getElementById('fResp').value;
+  var cards = document.querySelectorAll('.card');
+  var visible = 0;
+  cards.forEach(function(c) {
+    var ok = true;
+    if (src && c.dataset.source !== src) ok = false;
+    if (sev && c.dataset.sev !== sev) ok = false;
+    if (resp && c.dataset.resp !== resp) ok = false;
+    if (q && c.dataset.text.indexOf(q) === -1) ok = false;
+    c.classList.toggle('hidden', !ok);
+    if (ok) visible++;
+  });
+  document.querySelectorAll('.source-section').forEach(function(s) {
+    var any = s.querySelectorAll('.card:not(.hidden)').length;
+    s.classList.toggle('hidden', any === 0);
+  });
+  document.getElementById('resCount').textContent = visible + ' / ' + cards.length + ' cases';
+}
+
+function hlKQL(txt) {
+  var KW = {"let":1,"where":1,"summarize":1,"project":1,"project-away":1,"project-rename":1,
+    "extend":1,"by":1,"order":1,"sort":1,"take":1,"top":1,"limit":1,"distinct":1,"join":1,
+    "union":1,"on":1,"render":1,"mv-expand":1,"mvexpand":1,"parse":1,"evaluate":1,"count":1,
+    "and":1,"or":1,"not":1,"in":1,"has":1,"has_any":1,"has_all":1,"contains":1,"contains_cs":1,
+    "startswith":1,"endswith":1,"between":1,"asc":1,"desc":1,"kind":1,"step":1,"range":1,
+    "print":1,"datatable":1};
+  var FN = {"ago":1,"now":1,"bin":1,"floor":1,"make_set":1,"make_list":1,"make_bag":1,"dcount":1,
+    "dcountif":1,"countif":1,"sum":1,"sumif":1,"avg":1,"min":1,"max":1,"percentile":1,"arg_max":1,
+    "arg_min":1,"strcat":1,"strlen":1,"substring":1,"split":1,"replace":1,"tolower":1,"toupper":1,
+    "tostring":1,"toint":1,"tolong":1,"todouble":1,"toreal":1,"todatetime":1,"totimespan":1,
+    "extract":1,"extract_all":1,"parse_json":1,"iff":1,"iif":1,"case":1,"coalesce":1,"isnotempty":1,
+    "isempty":1,"isnull":1,"isnotnull":1,"array_length":1,"set_has_element":1,"ipv4_is_in_range":1,
+    "ipv4_is_in_any_range":1,"ipv4_is_private":1,"hourofday":1,"dayofweek":1,"startofday":1,
+    "format_datetime":1,"datetime_diff":1,"column_ifexists":1,"dynamic":1,"pack":1,"pack_array":1};
+  function esc(s) { return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+  var RE = /(\/\/[^\n]*)|(@?"(?:[^"\\]|\\.)*")|(@?'(?:[^'\\]|\\.)*')|(\b\d+(?:\.\d+)?(?:ms|[smhd])\b)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_][A-Za-z0-9_]*)|(\|)/g;
+  var out = "", last = 0, m;
+  while ((m = RE.exec(txt)) !== null) {
+    out += esc(txt.slice(last, m.index));
+    last = RE.lastIndex;
+    if (m[1]) { out += '<span class="t-com">' + esc(m[1]) + '</span>'; }
+    else if (m[2] || m[3]) { out += '<span class="t-str">' + esc(m[2] || m[3]) + '</span>'; }
+    else if (m[4] || m[5]) { out += '<span class="t-num">' + esc(m[4] || m[5]) + '</span>'; }
+    else if (m[6]) {
+      var w = m[6], lw = w.toLowerCase();
+      var after = /^\s*\(/.test(txt.slice(RE.lastIndex));
+      if (KW[lw]) { out += '<span class="t-kw">' + esc(w) + '</span>'; }
+      else if (FN[lw] || after) { out += '<span class="t-fn">' + esc(w) + '</span>'; }
+      else { out += esc(w); }
+    }
+    else if (m[7]) { out += '<span class="t-op">|</span>'; }
+  }
+  out += esc(txt.slice(last));
+  return out;
+}
+function highlightAll() {
+  var nodes = document.querySelectorAll('pre.kql code');
+  for (var i = 0; i < nodes.length; i++) {
+    var el = nodes[i];
+    if (el.getAttribute('data-raw') === null) { el.setAttribute('data-raw', el.textContent); }
+    el.innerHTML = hlKQL(el.getAttribute('data-raw'));
+  }
+}
+
+document.addEventListener('DOMContentLoaded', function() { applyFilters(); highlightAll(); });
+</script>
+</body>
+</html>

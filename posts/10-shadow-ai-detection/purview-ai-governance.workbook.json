@@ -1,0 +1,661 @@
+{
+  "version": "Notebook/1.0",
+  "items": [
+    {
+      "type": 9,
+      "content": {
+        "version": "KqlParameterItem/1.0",
+        "parameters": [
+          {
+            "id": "param-timerange",
+            "version": "KqlParameterItem/1.0",
+            "name": "TimeRange",
+            "label": "Time range",
+            "type": 4,
+            "value": {
+              "durationMs": 2592000000
+            },
+            "typeSettings": {
+              "selectableValues": [
+                {
+                  "durationMs": 86400000
+                },
+                {
+                  "durationMs": 604800000
+                },
+                {
+                  "durationMs": 2592000000
+                },
+                {
+                  "durationMs": 7776000000
+                }
+              ],
+              "allowCustom": true
+            },
+            "timeContext": {
+              "durationMs": 86400000
+            }
+          }
+        ],
+        "style": "pills",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces"
+      },
+      "name": "parameters"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "# 🛡️ AI usage: Microsoft Purview & cloud connectors\n**Tables:** `CloudAppEvents` · `MicrosoftPurviewInformationProtection` · `OfficeActivity` · `EmailEvents` · `EmailAttachmentInfo`\n\n> 💡 What to look for: how much Copilot Chat is being used (and by whom: humans or autonomous agents), what DLP and auto-labeling are catching, whether your DLP policies are still in **Audit** mode, and data leaving by email."
+      },
+      "name": "title-text"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "---\n## 📊 Executive summary"
+      },
+      "name": "header-overview"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "CloudAppEvents\n| where TimeGenerated > ago(30d)\n| where Application == \"Microsoft 365 Copilot Chat\"\n| where ActionType == \"CopilotInteraction\"\n| summarize Value=count()\n| extend Title = \"M365 Copilot interactions\"",
+        "size": 4,
+        "title": "🤖 Copilot interactions",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "tiles",
+        "tileSettings": {
+          "titleContent": {
+            "columnMatch": "Title",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Value",
+            "formatter": 12,
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 0
+              }
+            }
+          },
+          "showBorder": true,
+          "size": "auto"
+        }
+      },
+      "customWidth": "25",
+      "name": "kpi-1"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "CloudAppEvents\n| where TimeGenerated > ago(30d)\n| where Application == \"Microsoft 365 Copilot Chat\"\n| where ActionType == \"CopilotInteraction\"\n| where AccountDisplayName startswith \"SecurityCopilotAgentUser\"\n| summarize Value=dcount(AccountDisplayName)\n| extend Title = \"Active autonomous agents\"",
+        "size": 4,
+        "title": "🤖 Autonomous Copilot agents",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "tiles",
+        "tileSettings": {
+          "titleContent": {
+            "columnMatch": "Title",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Value",
+            "formatter": 12,
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 0
+              }
+            }
+          },
+          "showBorder": true,
+          "size": "auto"
+        }
+      },
+      "customWidth": "25",
+      "name": "kpi-2"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "OfficeActivity\n| where TimeGenerated > ago(30d)\n| where Operation == \"DLPRuleMatch\"\n| summarize Value=count()\n| extend Title = \"DLP violations\"",
+        "size": 4,
+        "title": "🚨 DLP violations",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "tiles",
+        "tileSettings": {
+          "titleContent": {
+            "columnMatch": "Title",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Value",
+            "formatter": 12,
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 0
+              }
+            }
+          },
+          "showBorder": true,
+          "size": "auto"
+        }
+      },
+      "customWidth": "25",
+      "name": "kpi-3"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "MicrosoftPurviewInformationProtection\n| where TimeGenerated > ago(30d)\n| where Operation == \"AutoSensitivityLabelRuleMatch\"\n| summarize Value=count()\n| extend Title = \"Purview auto-labels\"",
+        "size": 4,
+        "title": "🏷️ Sensitivity auto-labels",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "tiles",
+        "tileSettings": {
+          "titleContent": {
+            "columnMatch": "Title",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Value",
+            "formatter": 12,
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 0
+              }
+            }
+          },
+          "showBorder": true,
+          "size": "auto"
+        }
+      },
+      "customWidth": "25",
+      "name": "kpi-4"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "---\n## 🤖 Microsoft 365 Copilot Chat: usage and agents\n\n> Human users vs. **autonomous agents** (Security Copilot agent accounts). Agents can generate a huge number of automated interactions, so split them out before drawing conclusions."
+      },
+      "name": "header-copilot"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "CloudAppEvents\n| where TimeGenerated > ago(30d)\n| where Application == \"Microsoft 365 Copilot Chat\"\n| where ActionType == \"CopilotInteraction\"\n| summarize Interactions=count() by bin(TimeGenerated, 1d), UsageType=iff(AccountDisplayName startswith \"SecurityCopilotAgentUser\", \"Autonomous agent\", \"Human user\")",
+        "size": 0,
+        "title": "Daily trend: human users vs. autonomous agents",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "linechart",
+        "chartSettings": {
+          "xAxis": "TimeGenerated",
+          "yAxis": [
+            "Interactions"
+          ],
+          "group": "UsageType"
+        }
+      },
+      "name": "query-copilot-timeline"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "CloudAppEvents\n| where TimeGenerated > ago(30d)\n| where Application == \"Microsoft 365 Copilot Chat\"\n| where ActionType == \"CopilotInteraction\"\n| extend RawData = parse_json(RawEventData)\n| extend Context = tostring(RawData.CopilotEventData.AppHost)\n| extend IsAgent = iff(AccountDisplayName startswith \"SecurityCopilotAgentUser\", \"🤖 Agent\", \"👤 Human\")\n| summarize Interactions=count(), LastActivity=max(TimeGenerated) by AccountDisplayName, IsAgent, Context\n| sort by Interactions desc\n| take 20",
+        "size": 0,
+        "title": "Top users by Copilot interactions",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "formatters": [
+            {
+              "columnMatch": "Interactions",
+              "formatter": 4,
+              "formatOptions": {
+                "palette": "yellowOrangeRed",
+                "min": 0,
+                "max": 500000
+              }
+            }
+          ],
+          "rowLimit": 20,
+          "filter": true
+        }
+      },
+      "customWidth": "60",
+      "name": "query-copilot-top-users"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "CloudAppEvents\n| where TimeGenerated > ago(30d)\n| where Application == \"Microsoft 365 Copilot Chat\"\n| where ActionType == \"CopilotInteraction\"\n| extend UsageType = iff(AccountDisplayName startswith \"SecurityCopilotAgentUser\", \"Autonomous agent\", \"Human user\")\n| summarize TotalInteractions=count(), UniqueUsers=dcount(AccountDisplayName) by UsageType",
+        "size": 0,
+        "title": "Humans vs. agents",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "piechart"
+      },
+      "customWidth": "40",
+      "name": "query-copilot-pie"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "CloudAppEvents\n| where TimeGenerated > ago(30d)\n| where Application == \"Microsoft 365 Copilot Chat\"\n| where ActionType in (\"EnablePlugin\", \"DisablePlugin\", \"CreatePlugin\", \"DeletePlugin\", \"UpdatePlugin\", \"CreateCopilotAgent\", \"UpdateCopilotAgent\", \"DeleteCopilotAgent\")\n| project TimeGenerated, AccountDisplayName, ActionType, ObjectName, ObjectId, IPAddress, CountryCode\n| sort by TimeGenerated desc",
+        "size": 0,
+        "title": "Copilot plugin and agent changes",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "rowLimit": 50,
+          "filter": true
+        }
+      },
+      "name": "query-copilot-changes"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "---\n## 🏷️ Sensitivity labels: Purview Information Protection\n\n> Which auto-labeling policies fire the most, and whether they're enforcing or just in **Audit** mode."
+      },
+      "name": "header-purview"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "MicrosoftPurviewInformationProtection\n| where TimeGenerated > ago(30d)\n| where Operation == \"AutoSensitivityLabelRuleMatch\"\n| summarize Occurrences=count(), LastSeen=max(TimeGenerated) by PolicyName, LabelName, Workload\n| sort by Occurrences desc\n| take 20",
+        "size": 0,
+        "title": "Top auto-labeling policies triggered",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "formatters": [
+            {
+              "columnMatch": "Occurrences",
+              "formatter": 4,
+              "formatOptions": {
+                "palette": "yellowOrangeRed",
+                "min": 0,
+                "max": 50000
+              }
+            }
+          ],
+          "rowLimit": 20,
+          "filter": true
+        }
+      },
+      "customWidth": "60",
+      "name": "query-auto-labels"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "MicrosoftPurviewInformationProtection\n| where TimeGenerated > ago(30d)\n| where Operation == \"AutoSensitivityLabelRuleMatch\"\n| summarize Occurrences=count() by Workload",
+        "size": 0,
+        "title": "Auto-labels by workload",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "piechart"
+      },
+      "customWidth": "40",
+      "name": "query-auto-labels-pie"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "MicrosoftPurviewInformationProtection\n| where TimeGenerated > ago(30d)\n| where LabelName has \"Copilot\" or PolicyName has \"Copilot\"\n| project TimeGenerated, UserId, Operation, LabelName, PolicyName, ItemName, Workload, Severity\n| sort by TimeGenerated desc",
+        "size": 0,
+        "title": "⚠️ Documents labeled Copilot Restricted",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "rowLimit": 50,
+          "filter": true
+        }
+      },
+      "customWidth": "50",
+      "name": "query-copilot-restricted"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "MicrosoftPurviewInformationProtection\n| where TimeGenerated > ago(30d)\n| where RuleMode == \"Audit\"\n| summarize TimesTriggered=count(), LastSeen=max(TimeGenerated) by PolicyName, ExecutionRuleName, Workload, RuleMode\n| sort by TimesTriggered desc",
+        "size": 0,
+        "title": "⚠️ DLP policies in Audit mode (no enforcement)",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "formatters": [
+            {
+              "columnMatch": "RuleMode",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "==",
+                    "thresholdValue": "Audit",
+                    "representation": "orange",
+                    "text": "⚠️ Audit (not blocking)"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "green",
+                    "text": "✅ {0}"
+                  }
+                ]
+              }
+            },
+            {
+              "columnMatch": "TimesTriggered",
+              "formatter": 4,
+              "formatOptions": {
+                "palette": "yellowOrangeRed",
+                "min": 0,
+                "max": 50000
+              }
+            }
+          ],
+          "rowLimit": 30,
+          "filter": true
+        }
+      },
+      "customWidth": "50",
+      "name": "query-audit-mode"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "---\n## 🚨 DLP: violations and bulk downloads\n\n> DLPRuleMatch events in OneDrive/SharePoint and bulk downloads. The risk: classified data downloaded in bulk before being pasted into an external AI tool."
+      },
+      "name": "header-dlp"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "OfficeActivity\n| where TimeGenerated > ago(30d)\n| where Operation == \"DLPRuleMatch\"\n| summarize Violations=count(), Workloads=make_set(OfficeWorkload, 5), LastViolation=max(TimeGenerated) by UserId\n| sort by Violations desc\n| take 20",
+        "size": 0,
+        "title": "Top users with DLP violations",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "formatters": [
+            {
+              "columnMatch": "Violations",
+              "formatter": 4,
+              "formatOptions": {
+                "palette": "yellowOrangeRed",
+                "min": 0,
+                "max": 60
+              }
+            }
+          ],
+          "rowLimit": 20,
+          "filter": true
+        }
+      },
+      "customWidth": "50",
+      "name": "query-dlp-top"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "OfficeActivity\n| where TimeGenerated > ago(30d)\n| where Operation == \"DLPRuleMatch\"\n| summarize Violations=count() by bin(TimeGenerated, 1d), OfficeWorkload\n| sort by TimeGenerated asc",
+        "size": 0,
+        "title": "DLP violations by workload: trend",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "linechart",
+        "chartSettings": {
+          "xAxis": "TimeGenerated",
+          "yAxis": [
+            "Violations"
+          ],
+          "group": "OfficeWorkload"
+        }
+      },
+      "customWidth": "50",
+      "name": "query-dlp-timeline"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "OfficeActivity\n| where TimeGenerated > ago(30d)\n| where Operation in (\"FileDownloaded\", \"FileSyncDownloadedFull\")\n| where OfficeWorkload in (\"SharePoint\", \"OneDrive\")\n| summarize Downloads=count(), Files=dcount(SourceFileName), LastSeen=max(TimeGenerated) by UserId, bin(TimeGenerated, 1h)\n| where Downloads > 30\n| sort by Downloads desc",
+        "size": 0,
+        "title": "Bulk document downloads (>30 files/hour)",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "formatters": [
+            {
+              "columnMatch": "Downloads",
+              "formatter": 4,
+              "formatOptions": {
+                "palette": "yellowOrangeRed",
+                "min": 0,
+                "max": 200
+              }
+            }
+          ],
+          "rowLimit": 30,
+          "filter": true
+        }
+      },
+      "name": "query-bulk-download"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "---\n## 📧 Email: corporate data exfiltration"
+      },
+      "name": "header-email"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "EmailAttachmentInfo\n| where Timestamp > ago(30d)\n| where RecipientEmailAddress has_any (\"gmail.com\", \"yahoo.com\", \"hotmail.com\", \"proton.me\", \"protonmail.com\", \"icloud.com\", \"live.com\", \"outlook.com\")\n| where FileName endswith \".pdf\" or FileName endswith \".docx\" or FileName endswith \".xlsx\" or FileName endswith \".csv\" or FileName endswith \".zip\" or FileName endswith \".txt\" or FileName endswith \".py\" or FileName endswith \".sql\" or FileName endswith \".json\" or FileName endswith \".pptx\"\n| project Timestamp, SenderFromAddress, RecipientEmailAddress, FileName, FileSize, ThreatTypes\n| sort by Timestamp desc",
+        "size": 0,
+        "title": "⚠️ Documents sent to personal email accounts",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "rowLimit": 50,
+          "filter": true
+        }
+      },
+      "customWidth": "60",
+      "name": "query-email-personal"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "let internalDomain = \"contoso.com\";\nEmailAttachmentInfo\n| where Timestamp > ago(30d)\n| where SenderFromAddress has internalDomain\n| where not (RecipientEmailAddress has internalDomain)\n| summarize AttachmentsSent=count(), UniqueRecipients=dcount(RecipientEmailAddress), LastSent=max(Timestamp) by SenderFromAddress, bin(Timestamp, 1d)\n| where AttachmentsSent > 1\n| sort by AttachmentsSent desc",
+        "size": 0,
+        "title": "Attachments sent to external domains per user",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "rowLimit": 20,
+          "filter": true
+        }
+      },
+      "customWidth": "40",
+      "name": "query-email-from-ai"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "---\n## ☁️ Cloud apps: Azure AI Studio and Purview"
+      },
+      "name": "header-cloudapps"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "CloudAppEvents\n| where TimeGenerated > ago(30d)\n| where Application == \"Azure AI Studio\"\n| summarize Accesses=count(), DistinctActions=dcount(ActionType), LastActivity=max(TimeGenerated), Actions=make_set(ActionType, 10) by AccountDisplayName, IPAddress, CountryCode\n| sort by Accesses desc",
+        "size": 0,
+        "title": "Azure AI Studio access",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "rowLimit": 20,
+          "filter": true
+        }
+      },
+      "customWidth": "50",
+      "name": "query-azure-ai-studio"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "CloudAppEvents\n| where TimeGenerated > ago(30d)\n| where Application == \"Microsoft 365 Copilot Chat\"\n| where ActionType == \"CopilotInteraction\"\n| where isnotempty(CountryCode)\n| summarize Interactions=count(), Users=dcount(AccountDisplayName) by CountryCode\n| sort by Interactions desc\n| take 20",
+        "size": 0,
+        "title": "Copilot interactions by country",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "barchart",
+        "chartSettings": {
+          "xAxis": "CountryCode",
+          "yAxis": [
+            "Interactions"
+          ]
+        }
+      },
+      "customWidth": "50",
+      "name": "query-copilot-geo"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "CloudAppEvents\n| where TimeGenerated > ago(30d)\n| where Application == \"Microsoft Purview\"\n| project TimeGenerated, AccountDisplayName, ActionType, ObjectName, ObjectType, IPAddress, CountryCode, IsAdminOperation\n| sort by TimeGenerated desc",
+        "size": 0,
+        "title": "Microsoft Purview configuration changes",
+        "timeContext": {
+          "durationMs": 0
+        },
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table",
+        "gridSettings": {
+          "rowLimit": 30,
+          "filter": true
+        }
+      },
+      "name": "query-purview-admin"
+    }
+  ],
+  "styleSettings": {
+    "paddingStyle": "wide",
+    "spacingStyle": "wide"
+  },
+  "$schema": "https://github.com/microsoft/Application-Insights-Workbooks/blob/master/schema/workbook.json"
+}

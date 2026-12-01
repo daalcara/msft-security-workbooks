@@ -1,0 +1,755 @@
+{
+  "version": "Notebook/1.0",
+  "items": [
+    {
+      "type": 1,
+      "name": "header",
+      "content": {
+        "json": "# Microsoft Sentinel | Ingestion by source vs detection usage\n### What am I ingesting, how much does each source weigh and which tables do my rules actually use?\nCross-checks the volume of every **table** (`Usage`) with the workspace's scheduled and NRT **analytics rules**, and breaks a table down by **computer, resource, identity or event type**. Everything is read-only: it doesn't change rules or settings.\n\n**How to use it**\n1. Pick the **Sentinel workspace** and the **period** (30 days recommended).\n2. Choose which rules to analyze: **enabled only** (recommended) or disabled ones too.\n3. Review the tables by state and, in section 2, pick a table to see which sources fill it.\n\n| Icon | Meaning |\n|---|---|\n| ✅ | The table has data and enabled rules read it |\n| ⚠️ | You pay for the ingestion but no enabled rule uses it, or the rule has no recognizable table |\n| ❌ | Some rules read tables with no data in the period: they can't detect anything |\n| ℹ️ | Free ingestion, or a rule based only on functions or parsers (ASIM, watchlists) |"
+      }
+    },
+    {
+      "type": 9,
+      "name": "parameters",
+      "content": {
+        "version": "KqlParameterItem/1.0",
+        "style": "pills",
+        "parameters": [
+          {
+            "id": "subscription",
+            "version": "KqlParameterItem/1.0",
+            "name": "Subscription",
+            "label": "Subscriptions to search for the workspace",
+            "type": 6,
+            "isRequired": true,
+            "multiSelect": true,
+            "quote": "'",
+            "delimiter": ",",
+            "typeSettings": {
+              "additionalResourceOptions": [
+                "value::all"
+              ],
+              "includeAll": true,
+              "showDefault": false
+            },
+            "value": [
+              "value::all"
+            ]
+          },
+          {
+            "id": "workspace",
+            "version": "KqlParameterItem/1.0",
+            "name": "Workspace",
+            "label": "Microsoft Sentinel workspace (Log Analytics)",
+            "type": 2,
+            "isRequired": true,
+            "multiSelect": false,
+            "query": "resources\n| where type =~ 'microsoft.operationalinsights/workspaces' or (type =~ 'microsoft.operationsmanagement/solutions' and name matches regex '^SecurityInsights')\n| extend Key=tolower(iff(type =~ 'microsoft.operationsmanagement/solutions',tostring(properties.workspaceResourceId),id))\n| summarize Solutions=countif(type =~ 'microsoft.operationsmanagement/solutions'), Retention=max(toint(properties.retentionInDays)), Id=take_anyif(id,type =~ 'microsoft.operationalinsights/workspaces'), WorkspaceName=take_anyif(name,type =~ 'microsoft.operationalinsights/workspaces'), RgName=take_anyif(resourceGroup,type =~ 'microsoft.operationalinsights/workspaces') by Key\n| where isnotempty(Id)\n| extend Sentinel=Solutions > 0\n| order by Sentinel desc, Retention desc, WorkspaceName asc\n| project value=Id, label=strcat(WorkspaceName,iff(Sentinel,' · Sentinel',''),' · ',tostring(Retention),' days retention (',RgName,')'), selected=Sentinel",
+            "crossComponentResources": [
+              "{Subscription}"
+            ],
+            "typeSettings": {
+              "additionalResourceOptions": [],
+              "showDefault": false
+            },
+            "queryType": 1,
+            "resourceType": "microsoft.resourcegraph/resources"
+          },
+          {
+            "id": "timerange",
+            "version": "KqlParameterItem/1.0",
+            "name": "TimeRange",
+            "label": "Period",
+            "type": 4,
+            "isRequired": true,
+            "typeSettings": {
+              "selectableValues": [
+                {
+                  "durationMs": 604800000
+                },
+                {
+                  "durationMs": 2592000000
+                },
+                {
+                  "durationMs": 7776000000
+                }
+              ],
+              "allowCustom": false
+            },
+            "value": {
+              "durationMs": 2592000000
+            }
+          },
+          {
+            "id": "rulescope",
+            "version": "KqlParameterItem/1.0",
+            "name": "RuleScope",
+            "label": "Rules to analyze",
+            "type": 2,
+            "isRequired": true,
+            "typeSettings": {
+              "additionalResourceOptions": [],
+              "showDefault": false
+            },
+            "jsonData": "[{\"value\":\"@.properties.enabled==true && \",\"label\":\"Enabled only (recommended)\",\"selected\":true},{\"value\":\"true && \",\"label\":\"Enabled and disabled\"}]",
+            "value": "@.properties.enabled==true && "
+          },
+          {
+            "id": "show",
+            "version": "KqlParameterItem/1.0",
+            "name": "Show",
+            "label": "Show",
+            "type": 2,
+            "isRequired": true,
+            "typeSettings": {
+              "additionalResourceOptions": [],
+              "showDefault": false
+            },
+            "jsonData": "[{\"value\":\"All\",\"label\":\"All\",\"selected\":true},{\"value\":\"Only warnings\",\"label\":\"Only warnings\"}]",
+            "value": "All"
+          },
+          {
+            "id": "rules",
+            "version": "KqlParameterItem/1.0",
+            "name": "Rules",
+            "type": 1,
+            "isRequired": false,
+            "isHiddenWhenLocked": true,
+            "query": "{\"version\":\"ARMEndpoint/1.0\",\"data\":null,\"headers\":[],\"method\":\"GET\",\"path\":\"{Workspace}/providers/Microsoft.SecurityInsights/alertRules\",\"urlParams\":[{\"key\":\"api-version\",\"value\":\"2024-09-01\"}],\"batchDisabled\":false,\"transformers\":[{\"type\":\"jsonpath\",\"settings\":{\"tablePath\":\"$\",\"columns\":[{\"path\":\"$.value[?({RuleScope}(@.kind=='Scheduled' || @.kind=='NRT'))].properties\",\"columnid\":\"Value\"}]}}]}",
+            "queryType": 12
+          },
+          {
+            "id": "tablenames",
+            "version": "KqlParameterItem/1.0",
+            "name": "TableNames",
+            "type": 1,
+            "isRequired": false,
+            "isHiddenWhenLocked": true,
+            "query": "{\"version\":\"ARMEndpoint/1.0\",\"data\":null,\"headers\":[],\"method\":\"GET\",\"path\":\"{Workspace}/tables\",\"urlParams\":[{\"key\":\"api-version\",\"value\":\"2022-10-01\"}],\"batchDisabled\":false,\"transformers\":[{\"type\":\"jsonpath\",\"settings\":{\"tablePath\":\"$\",\"columns\":[{\"path\":\"$.value[*].name\",\"columnid\":\"Value\"}]}}]}",
+            "queryType": 12
+          },
+          {
+            "id": "tableplans",
+            "version": "KqlParameterItem/1.0",
+            "name": "TablePlans",
+            "type": 1,
+            "isRequired": false,
+            "isHiddenWhenLocked": true,
+            "query": "{\"version\":\"ARMEndpoint/1.0\",\"data\":null,\"headers\":[],\"method\":\"GET\",\"path\":\"{Workspace}/tables\",\"urlParams\":[{\"key\":\"api-version\",\"value\":\"2022-10-01\"}],\"batchDisabled\":false,\"transformers\":[{\"type\":\"jsonpath\",\"settings\":{\"tablePath\":\"$\",\"columns\":[{\"path\":\"$.value[*].properties.plan\",\"columnid\":\"Value\"}]}}]}",
+            "queryType": 12
+          }
+        ]
+      }
+    },
+    {
+      "type": 1,
+      "name": "section-tables",
+      "content": {
+        "json": "## 1. Ingestion per table and usage in rules\nVolume of each table in the period (`Usage`) and the number of rules that read it. Tables in ⚠️ Billable ingestion, no rules are candidates to filter at the source, move to the **Basic/Auxiliary (data lake)** plan or cover with new detections."
+      }
+    },
+    {
+      "type": 3,
+      "name": "table-kpis",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "Ingestion and detection summary",
+        "query": "let RulesRaw = print Payload=parse_json(strcat('[',```{Rules}```,']'))\n    | mv-expand with_itemindex=Id R=Payload\n    | project Id, RuleName=tostring(R.displayName), Enabled=tobool(R.enabled), Severity=tostring(R.severity), RuleKind=iff(isempty(tostring(R.queryFrequency)),'NRT','Scheduled'), RuleQuery=tostring(R.query)\n    | where isnotempty(RuleName);\nlet Catalog = union\n    (print Names=split('{TableNames}',', '), Plans=split('{TablePlans}',', ')\n    | extend Aligned=array_length(Names) == array_length(Plans)\n    | mv-expand with_itemindex=i TableName=Names to typeof(string)\n    | project TableName, Plan=iff(Aligned,tostring(Plans[i]),'')),\n    (Usage\n    | where TimeGenerated {TimeRange}\n    | distinct TableName=DataType\n    | extend Plan='')\n    | where TableName matches regex @'^[A-Za-z_][A-Za-z0-9_]*$'\n    | summarize Plan=max(Plan) by TableName;\nlet Days = max_of(({TimeRange:end} - {TimeRange:start}) / 1d,1.0);\nlet Ingestion = materialize(Usage\n    | where TimeGenerated {TimeRange}\n    | summarize GBTotal=sum(Quantity) / 1024.0, GBBillable=sumif(Quantity,IsBillable == true) / 1024.0, Solutions=make_set(Solution,5) by TableName=DataType);\nlet RuleTables = materialize(RulesRaw\n    | extend CleanQuery=replace_regex(RuleQuery,@'//[^\\n]*','')\n    | extend Lets=coalesce(extract_all(@'\\blet\\s+([A-Za-z_][A-Za-z0-9_]*)',CleanQuery),dynamic([]))\n    | mv-apply F=coalesce(extract_all(@'(?:\\A|;|\\blet\\s+[A-Za-z_][A-Za-z0-9_]*\\s*=|\\bunion\\b|\\bjoin\\b[^(|]*\\(|\\blookup\\b[^(|]*\\()\\s*\\(?\\s*([A-Za-z_][A-Za-z0-9_]*)(\\s*[(:]?)',CleanQuery),dynamic([])) to typeof(dynamic) on (\n        where tostring(F[1]) !contains '(' and tostring(F[1]) !contains ':'\n        | summarize Sources=make_set(tostring(F[0])))\n    | extend NonTableSources=set_difference(set_union(coalesce(extract_all(@'\\b(_Im_[A-Za-z0-9_]+|_ASim_[A-Za-z0-9_]+|_GetWatchlist|im[A-Z][A-Za-z0-9_]*|ASim[A-Z][A-Za-z0-9_]*)\\b',CleanQuery),dynamic([])),Sources),Lets,dynamic([\"let\",\"print\",\"range\",\"union\",\"join\",\"lookup\",\"kind\",\"isfuzzy\",\"withsource\",\"view\",\"set\",\"declare\",\"pattern\",\"alias\",\"restrict\",\"evaluate\",\"find\",\"search\",\"true\",\"false\",\"datatable\",\"externaldata\",\"materialize\",\"toscalar\",\"on\",\"with\"]))\n    | extend Candidates=set_union(coalesce(extract_all(@'(?:\\A|[;({=]|\\bjoin\\b|\\blookup\\b|\\bunion\\b)(?:\\s*(?:kind|isfuzzy|withsource|hint\\.[A-Za-z]+)\\s*=\\s*[A-Za-z0-9_]+)*\\s*\\(?\\s*([A-Za-z_][A-Za-z0-9_]*)',CleanQuery),dynamic([])),coalesce(extract_all(@'\\)\\s*\\.\\s*([A-Za-z_][A-Za-z0-9_]*)',CleanQuery),dynamic([])),coalesce(extract_all(@'\\btable\\s*\\(\\s*[''\"]([A-Za-z_][A-Za-z0-9_]*)',CleanQuery),dynamic([])),coalesce(extract_all(@'([A-Za-z_][A-Za-z0-9_]*)',strcat_array(coalesce(extract_all(@'\\bunion\\b([^|;]*)',CleanQuery),dynamic([])),' ')),dynamic([])),NonTableSources,dynamic(['']))\n    | mv-expand Candidate=Candidates to typeof(string)\n    | join kind=leftouter (Catalog) on $left.Candidate == $right.TableName\n    | summarize Tables=make_set_if(TableName,isnotempty(TableName)), Others=make_set_if(Candidate,isempty(TableName) and set_has_element(NonTableSources,Candidate)) by Id, RuleName, Enabled, Severity, RuleKind\n    | extend Functions=strcat_array(array_sort_asc(Others),', ')\n    | project-away Others);\nlet ByTable = RuleTables\n    | mv-expand TableName=Tables to typeof(string)\n    | summarize EnabledRules=countif(Enabled), DisabledRules=countif(not(Enabled)), Names=make_set_if(RuleName,Enabled,9), DisabledNames=make_set_if(RuleName,not(Enabled),9) by TableName;\nlet Tables = materialize(Ingestion\n    | join kind=fullouter ByTable on TableName\n    | extend TableName=coalesce(TableName,TableName1)\n    | join kind=leftouter (Catalog | project TableName, Plan) on TableName\n    | extend GBTotal=coalesce(GBTotal,0.0), GBBillable=coalesce(GBBillable,0.0), EnabledRules=coalesce(EnabledRules,0), DisabledRules=coalesce(DisabledRules,0)\n    | extend Code=case(EnabledRules > 0 and GBTotal == 0,1,EnabledRules > 0,5,DisabledRules > 0,3,GBBillable > 0,2,4)\n    | extend State=case(Code == 1,'❌ Used by rules, no data',Code == 2,'⚠️ Billable ingestion, no rules',Code == 3,'⚠️ Only in disabled rules',Code == 4,'ℹ️ Free, no rules','✅ Used in detection')\n    | extend RuleList=iff(EnabledRules > 0,Names,DisabledNames)\n    | extend Rules=strcat(strcat_array(array_slice(RuleList,0,7),' · '),iff(array_length(RuleList) > 8,' · …',''))\n    | project TableName, Plan, Solutions=strcat_array(Solutions,', '), GBTotal, GBBillable, EnabledRules, DisabledRules, Rules, Code, State);\nlet Total = toscalar(Tables | summarize sum(GBBillable));\nTables\n| summarize Billable=sum(GBBillable), WithData=countif(GBTotal > 0), NoRulesGB=sumif(GBBillable,Code in (2,3)), Blind=countif(Code == 1)\n| extend Tiles=pack_array(pack('Metric','Billable GB in the period','Value',round(Billable,2)),pack('Metric','Billable GB per day (average)','Value',round(Billable / Days,2)),pack('Metric','Tables with ingestion','Value',WithData),pack('Metric','⚠️ % of billable volume with no enabled rules','Value',iff(Total > 0,round(100.0 * NoRulesGB / Total,1),0.0)),pack('Metric','❌ Tables used by rules with no data','Value',Blind))\n| mv-expand Tiles\n| project Metric=tostring(Tiles.Metric), Value=toreal(Tiles.Value)",
+        "size": 0,
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "{Workspace}"
+        ],
+        "visualization": "tiles",
+        "noDataMessage": "No records for the current scope. Check the workspace and the period.",
+        "tileSettings": {
+          "showBorder": false,
+          "titleContent": {
+            "columnMatch": "Metric",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Value",
+            "formatter": 12,
+            "formatOptions": {
+              "palette": "auto"
+            },
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 2
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": 3,
+      "name": "by-state",
+      "customWidth": "40",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "Billable GB by usage in rules",
+        "query": "let RulesRaw = print Payload=parse_json(strcat('[',```{Rules}```,']'))\n    | mv-expand with_itemindex=Id R=Payload\n    | project Id, RuleName=tostring(R.displayName), Enabled=tobool(R.enabled), Severity=tostring(R.severity), RuleKind=iff(isempty(tostring(R.queryFrequency)),'NRT','Scheduled'), RuleQuery=tostring(R.query)\n    | where isnotempty(RuleName);\nlet Catalog = union\n    (print Names=split('{TableNames}',', '), Plans=split('{TablePlans}',', ')\n    | extend Aligned=array_length(Names) == array_length(Plans)\n    | mv-expand with_itemindex=i TableName=Names to typeof(string)\n    | project TableName, Plan=iff(Aligned,tostring(Plans[i]),'')),\n    (Usage\n    | where TimeGenerated {TimeRange}\n    | distinct TableName=DataType\n    | extend Plan='')\n    | where TableName matches regex @'^[A-Za-z_][A-Za-z0-9_]*$'\n    | summarize Plan=max(Plan) by TableName;\nlet Days = max_of(({TimeRange:end} - {TimeRange:start}) / 1d,1.0);\nlet Ingestion = materialize(Usage\n    | where TimeGenerated {TimeRange}\n    | summarize GBTotal=sum(Quantity) / 1024.0, GBBillable=sumif(Quantity,IsBillable == true) / 1024.0, Solutions=make_set(Solution,5) by TableName=DataType);\nlet RuleTables = materialize(RulesRaw\n    | extend CleanQuery=replace_regex(RuleQuery,@'//[^\\n]*','')\n    | extend Lets=coalesce(extract_all(@'\\blet\\s+([A-Za-z_][A-Za-z0-9_]*)',CleanQuery),dynamic([]))\n    | mv-apply F=coalesce(extract_all(@'(?:\\A|;|\\blet\\s+[A-Za-z_][A-Za-z0-9_]*\\s*=|\\bunion\\b|\\bjoin\\b[^(|]*\\(|\\blookup\\b[^(|]*\\()\\s*\\(?\\s*([A-Za-z_][A-Za-z0-9_]*)(\\s*[(:]?)',CleanQuery),dynamic([])) to typeof(dynamic) on (\n        where tostring(F[1]) !contains '(' and tostring(F[1]) !contains ':'\n        | summarize Sources=make_set(tostring(F[0])))\n    | extend NonTableSources=set_difference(set_union(coalesce(extract_all(@'\\b(_Im_[A-Za-z0-9_]+|_ASim_[A-Za-z0-9_]+|_GetWatchlist|im[A-Z][A-Za-z0-9_]*|ASim[A-Z][A-Za-z0-9_]*)\\b',CleanQuery),dynamic([])),Sources),Lets,dynamic([\"let\",\"print\",\"range\",\"union\",\"join\",\"lookup\",\"kind\",\"isfuzzy\",\"withsource\",\"view\",\"set\",\"declare\",\"pattern\",\"alias\",\"restrict\",\"evaluate\",\"find\",\"search\",\"true\",\"false\",\"datatable\",\"externaldata\",\"materialize\",\"toscalar\",\"on\",\"with\"]))\n    | extend Candidates=set_union(coalesce(extract_all(@'(?:\\A|[;({=]|\\bjoin\\b|\\blookup\\b|\\bunion\\b)(?:\\s*(?:kind|isfuzzy|withsource|hint\\.[A-Za-z]+)\\s*=\\s*[A-Za-z0-9_]+)*\\s*\\(?\\s*([A-Za-z_][A-Za-z0-9_]*)',CleanQuery),dynamic([])),coalesce(extract_all(@'\\)\\s*\\.\\s*([A-Za-z_][A-Za-z0-9_]*)',CleanQuery),dynamic([])),coalesce(extract_all(@'\\btable\\s*\\(\\s*[''\"]([A-Za-z_][A-Za-z0-9_]*)',CleanQuery),dynamic([])),coalesce(extract_all(@'([A-Za-z_][A-Za-z0-9_]*)',strcat_array(coalesce(extract_all(@'\\bunion\\b([^|;]*)',CleanQuery),dynamic([])),' ')),dynamic([])),NonTableSources,dynamic(['']))\n    | mv-expand Candidate=Candidates to typeof(string)\n    | join kind=leftouter (Catalog) on $left.Candidate == $right.TableName\n    | summarize Tables=make_set_if(TableName,isnotempty(TableName)), Others=make_set_if(Candidate,isempty(TableName) and set_has_element(NonTableSources,Candidate)) by Id, RuleName, Enabled, Severity, RuleKind\n    | extend Functions=strcat_array(array_sort_asc(Others),', ')\n    | project-away Others);\nlet ByTable = RuleTables\n    | mv-expand TableName=Tables to typeof(string)\n    | summarize EnabledRules=countif(Enabled), DisabledRules=countif(not(Enabled)), Names=make_set_if(RuleName,Enabled,9), DisabledNames=make_set_if(RuleName,not(Enabled),9) by TableName;\nlet Tables = materialize(Ingestion\n    | join kind=fullouter ByTable on TableName\n    | extend TableName=coalesce(TableName,TableName1)\n    | join kind=leftouter (Catalog | project TableName, Plan) on TableName\n    | extend GBTotal=coalesce(GBTotal,0.0), GBBillable=coalesce(GBBillable,0.0), EnabledRules=coalesce(EnabledRules,0), DisabledRules=coalesce(DisabledRules,0)\n    | extend Code=case(EnabledRules > 0 and GBTotal == 0,1,EnabledRules > 0,5,DisabledRules > 0,3,GBBillable > 0,2,4)\n    | extend State=case(Code == 1,'❌ Used by rules, no data',Code == 2,'⚠️ Billable ingestion, no rules',Code == 3,'⚠️ Only in disabled rules',Code == 4,'ℹ️ Free, no rules','✅ Used in detection')\n    | extend RuleList=iff(EnabledRules > 0,Names,DisabledNames)\n    | extend Rules=strcat(strcat_array(array_slice(RuleList,0,7),' · '),iff(array_length(RuleList) > 8,' · …',''))\n    | project TableName, Plan, Solutions=strcat_array(Solutions,', '), GBTotal, GBBillable, EnabledRules, DisabledRules, Rules, Code, State);\nTables\n| where GBBillable > 0\n| summarize GB=round(sum(GBBillable),2) by State, Code\n| order by Code asc\n| project State, GB",
+        "size": 0,
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "{Workspace}"
+        ],
+        "visualization": "piechart",
+        "noDataMessage": "No records for the current scope. Check the workspace and the period.",
+        "chartSettings": {
+          "seriesLabelSettings": [
+            {
+              "seriesName": "❌ Used by rules, no data",
+              "color": "redBright"
+            },
+            {
+              "seriesName": "⚠️ Billable ingestion, no rules",
+              "color": "orange"
+            },
+            {
+              "seriesName": "⚠️ Only in disabled rules",
+              "color": "orange"
+            },
+            {
+              "seriesName": "ℹ️ Free, no rules",
+              "color": "blue"
+            },
+            {
+              "seriesName": "✅ Used in detection",
+              "color": "green"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 3,
+      "name": "daily",
+      "customWidth": "60",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "Billable GB per day (top 9 tables by volume and the rest)",
+        "query": "let Top = Usage\n    | where TimeGenerated {TimeRange} and IsBillable == true\n    | summarize GB=sum(Quantity) by DataType\n    | top 9 by GB\n    | project DataType;\nUsage\n| where TimeGenerated {TimeRange} and IsBillable == true\n| extend TableName=iff(DataType in (Top),DataType,'Other')\n| summarize GB=round(sum(Quantity) / 1024.0,3) by TableName, Day=bin(StartTime,1d)\n| order by Day asc",
+        "size": 0,
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "{Workspace}"
+        ],
+        "visualization": "timechart",
+        "noDataMessage": "No records for the current scope. Check the workspace and the period.",
+        "chartSettings": {
+          "showLegend": true,
+          "ymin": 0
+        }
+      }
+    },
+    {
+      "type": 3,
+      "name": "tables",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "Tables: ingested volume and the rules that read them",
+        "query": "let RulesRaw = print Payload=parse_json(strcat('[',```{Rules}```,']'))\n    | mv-expand with_itemindex=Id R=Payload\n    | project Id, RuleName=tostring(R.displayName), Enabled=tobool(R.enabled), Severity=tostring(R.severity), RuleKind=iff(isempty(tostring(R.queryFrequency)),'NRT','Scheduled'), RuleQuery=tostring(R.query)\n    | where isnotempty(RuleName);\nlet Catalog = union\n    (print Names=split('{TableNames}',', '), Plans=split('{TablePlans}',', ')\n    | extend Aligned=array_length(Names) == array_length(Plans)\n    | mv-expand with_itemindex=i TableName=Names to typeof(string)\n    | project TableName, Plan=iff(Aligned,tostring(Plans[i]),'')),\n    (Usage\n    | where TimeGenerated {TimeRange}\n    | distinct TableName=DataType\n    | extend Plan='')\n    | where TableName matches regex @'^[A-Za-z_][A-Za-z0-9_]*$'\n    | summarize Plan=max(Plan) by TableName;\nlet Days = max_of(({TimeRange:end} - {TimeRange:start}) / 1d,1.0);\nlet Ingestion = materialize(Usage\n    | where TimeGenerated {TimeRange}\n    | summarize GBTotal=sum(Quantity) / 1024.0, GBBillable=sumif(Quantity,IsBillable == true) / 1024.0, Solutions=make_set(Solution,5) by TableName=DataType);\nlet RuleTables = materialize(RulesRaw\n    | extend CleanQuery=replace_regex(RuleQuery,@'//[^\\n]*','')\n    | extend Lets=coalesce(extract_all(@'\\blet\\s+([A-Za-z_][A-Za-z0-9_]*)',CleanQuery),dynamic([]))\n    | mv-apply F=coalesce(extract_all(@'(?:\\A|;|\\blet\\s+[A-Za-z_][A-Za-z0-9_]*\\s*=|\\bunion\\b|\\bjoin\\b[^(|]*\\(|\\blookup\\b[^(|]*\\()\\s*\\(?\\s*([A-Za-z_][A-Za-z0-9_]*)(\\s*[(:]?)',CleanQuery),dynamic([])) to typeof(dynamic) on (\n        where tostring(F[1]) !contains '(' and tostring(F[1]) !contains ':'\n        | summarize Sources=make_set(tostring(F[0])))\n    | extend NonTableSources=set_difference(set_union(coalesce(extract_all(@'\\b(_Im_[A-Za-z0-9_]+|_ASim_[A-Za-z0-9_]+|_GetWatchlist|im[A-Z][A-Za-z0-9_]*|ASim[A-Z][A-Za-z0-9_]*)\\b',CleanQuery),dynamic([])),Sources),Lets,dynamic([\"let\",\"print\",\"range\",\"union\",\"join\",\"lookup\",\"kind\",\"isfuzzy\",\"withsource\",\"view\",\"set\",\"declare\",\"pattern\",\"alias\",\"restrict\",\"evaluate\",\"find\",\"search\",\"true\",\"false\",\"datatable\",\"externaldata\",\"materialize\",\"toscalar\",\"on\",\"with\"]))\n    | extend Candidates=set_union(coalesce(extract_all(@'(?:\\A|[;({=]|\\bjoin\\b|\\blookup\\b|\\bunion\\b)(?:\\s*(?:kind|isfuzzy|withsource|hint\\.[A-Za-z]+)\\s*=\\s*[A-Za-z0-9_]+)*\\s*\\(?\\s*([A-Za-z_][A-Za-z0-9_]*)',CleanQuery),dynamic([])),coalesce(extract_all(@'\\)\\s*\\.\\s*([A-Za-z_][A-Za-z0-9_]*)',CleanQuery),dynamic([])),coalesce(extract_all(@'\\btable\\s*\\(\\s*[''\"]([A-Za-z_][A-Za-z0-9_]*)',CleanQuery),dynamic([])),coalesce(extract_all(@'([A-Za-z_][A-Za-z0-9_]*)',strcat_array(coalesce(extract_all(@'\\bunion\\b([^|;]*)',CleanQuery),dynamic([])),' ')),dynamic([])),NonTableSources,dynamic(['']))\n    | mv-expand Candidate=Candidates to typeof(string)\n    | join kind=leftouter (Catalog) on $left.Candidate == $right.TableName\n    | summarize Tables=make_set_if(TableName,isnotempty(TableName)), Others=make_set_if(Candidate,isempty(TableName) and set_has_element(NonTableSources,Candidate)) by Id, RuleName, Enabled, Severity, RuleKind\n    | extend Functions=strcat_array(array_sort_asc(Others),', ')\n    | project-away Others);\nlet ByTable = RuleTables\n    | mv-expand TableName=Tables to typeof(string)\n    | summarize EnabledRules=countif(Enabled), DisabledRules=countif(not(Enabled)), Names=make_set_if(RuleName,Enabled,9), DisabledNames=make_set_if(RuleName,not(Enabled),9) by TableName;\nlet Tables = materialize(Ingestion\n    | join kind=fullouter ByTable on TableName\n    | extend TableName=coalesce(TableName,TableName1)\n    | join kind=leftouter (Catalog | project TableName, Plan) on TableName\n    | extend GBTotal=coalesce(GBTotal,0.0), GBBillable=coalesce(GBBillable,0.0), EnabledRules=coalesce(EnabledRules,0), DisabledRules=coalesce(DisabledRules,0)\n    | extend Code=case(EnabledRules > 0 and GBTotal == 0,1,EnabledRules > 0,5,DisabledRules > 0,3,GBBillable > 0,2,4)\n    | extend State=case(Code == 1,'❌ Used by rules, no data',Code == 2,'⚠️ Billable ingestion, no rules',Code == 3,'⚠️ Only in disabled rules',Code == 4,'ℹ️ Free, no rules','✅ Used in detection')\n    | extend RuleList=iff(EnabledRules > 0,Names,DisabledNames)\n    | extend Rules=strcat(strcat_array(array_slice(RuleList,0,7),' · '),iff(array_length(RuleList) > 8,' · …',''))\n    | project TableName, Plan, Solutions=strcat_array(Solutions,', '), GBTotal, GBBillable, EnabledRules, DisabledRules, Rules, Code, State);\nlet Total = toscalar(Tables | summarize sum(GBBillable));\nTables\n| where '{Show}' == 'All' or Code < 4\n| order by Code asc, GBBillable desc, TableName asc\n| take 2000\n| project State, TableName, Plan, GBBillable=case(GBBillable < 0.001,round(GBBillable,6),GBBillable < 1,round(GBBillable,3),round(GBBillable,2)), GBPerDay=case(GBBillable / Days < 0.001,round(GBBillable / Days,6),GBBillable / Days < 1,round(GBBillable / Days,3),round(GBBillable / Days,2)), Percent=iff(Total > 0,round(100.0 * GBBillable / Total,2),0.0), GBTotal=case(GBTotal < 0.001,round(GBTotal,6),GBTotal < 1,round(GBTotal,3),round(GBTotal,2)), EnabledRules, DisabledRules, Rules, Solutions",
+        "size": 0,
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "{Workspace}"
+        ],
+        "visualization": "table",
+        "noDataMessage": "No usage data (Usage table) or rules for this workspace and period. Check the selected workspace and that your account can read it.",
+        "gridSettings": {
+          "filter": true,
+          "formatters": [
+            {
+              "columnMatch": "State",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "✅",
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "⚠️",
+                    "representation": "orange",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "❌",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "ℹ️",
+                    "representation": "blue",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "gray",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "32ch"
+              }
+            },
+            {
+              "columnMatch": "TableName",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "34ch"
+              }
+            },
+            {
+              "columnMatch": "GBBillable",
+              "formatter": 4,
+              "formatOptions": {
+                "palette": "blue",
+                "customColumnWidthSetting": "14ch"
+              },
+              "numberFormat": {
+                "unit": 0,
+                "options": {
+                  "style": "decimal",
+                  "maximumFractionDigits": 6
+                }
+              }
+            },
+            {
+              "columnMatch": "Percent",
+              "formatter": 4,
+              "formatOptions": {
+                "palette": "purple",
+                "customColumnWidthSetting": "12ch"
+              },
+              "numberFormat": {
+                "unit": 0,
+                "options": {
+                  "style": "decimal",
+                  "maximumFractionDigits": 6
+                }
+              }
+            },
+            {
+              "columnMatch": "Rules",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "80ch"
+              }
+            },
+            {
+              "columnMatch": "Solutions",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "40ch"
+              }
+            }
+          ],
+          "labelSettings": [
+            {
+              "columnId": "TableName",
+              "label": "Table"
+            },
+            {
+              "columnId": "GBBillable",
+              "label": "Billable GB"
+            },
+            {
+              "columnId": "GBPerDay",
+              "label": "Billable GB / day"
+            },
+            {
+              "columnId": "Percent",
+              "label": "% of billable"
+            },
+            {
+              "columnId": "GBTotal",
+              "label": "Total GB"
+            },
+            {
+              "columnId": "EnabledRules",
+              "label": "Enabled rules"
+            },
+            {
+              "columnId": "DisabledRules",
+              "label": "Disabled rules"
+            },
+            {
+              "columnId": "Rules",
+              "label": "Rules that read it"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 1,
+      "name": "section-sources",
+      "content": {
+        "json": "## 2. Ingestion by source\nPick a table to split its volume (`_BilledSize`) by **computer, resource or identity** (`Computer`, `DeviceName`, `HostName`, `_ResourceId`, `UserPrincipalName`...) and by **event type or product** (`DeviceVendor`/`DeviceProduct`, `Facility`, `EventID`, `ActionType`, `Category`, `OperationName`...). It reads the table rows: start with 1 day on big tables."
+      }
+    },
+    {
+      "type": 9,
+      "name": "source-parameters",
+      "content": {
+        "version": "KqlParameterItem/1.0",
+        "style": "pills",
+        "parameters": [
+          {
+            "id": "sourcetable",
+            "version": "KqlParameterItem/1.0",
+            "name": "SourceTable",
+            "label": "Table",
+            "type": 2,
+            "isRequired": true,
+            "multiSelect": false,
+            "query": "Usage\n| where TimeGenerated {TimeRange}\n| summarize GB=sum(Quantity) / 1024.0 by DataType\n| top 100 by GB desc\n| serialize\n| project value=DataType, label=strcat(DataType,' · ',tostring(round(GB,2)),' GB'), selected=row_number() == 1",
+            "timeContextFromParameter": "TimeRange",
+            "crossComponentResources": [
+              "{Workspace}"
+            ],
+            "typeSettings": {
+              "additionalResourceOptions": [],
+              "showDefault": false
+            },
+            "queryType": 0,
+            "resourceType": "microsoft.operationalinsights/workspaces"
+          },
+          {
+            "id": "sourcewindow",
+            "version": "KqlParameterItem/1.0",
+            "name": "SourceWindow",
+            "label": "Last",
+            "type": 2,
+            "isRequired": true,
+            "typeSettings": {
+              "additionalResourceOptions": [],
+              "showDefault": false
+            },
+            "jsonData": "[{\"value\":\"1\",\"label\":\"1 day (recommended)\",\"selected\":true},{\"value\":\"7\",\"label\":\"7 days\"},{\"value\":\"30\",\"label\":\"30 days\"}]",
+            "value": "1"
+          },
+          {
+            "id": "groupby",
+            "version": "KqlParameterItem/1.0",
+            "name": "GroupBy",
+            "label": "Group by",
+            "type": 2,
+            "isRequired": true,
+            "typeSettings": {
+              "additionalResourceOptions": [],
+              "showDefault": false
+            },
+            "jsonData": "[{\"value\":\"both\",\"label\":\"Computer, resource or identity + event type\",\"selected\":true},{\"value\":\"source\",\"label\":\"Computer, resource or identity only\"},{\"value\":\"detail\",\"label\":\"Event type or product only\"}]",
+            "value": "both"
+          }
+        ]
+      }
+    },
+    {
+      "type": 3,
+      "name": "sources",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "{SourceTable} volume by source (last {SourceWindow} days)",
+        "query": "let SourceDays = {SourceWindow};\nlet Rows = table('{SourceTable}')\n    | where TimeGenerated > ago(SourceDays * 1d)\n    | extend Product=trim(@'\\s+',strcat(tostring(column_ifexists('DeviceVendor','')),' ',tostring(column_ifexists('DeviceProduct',''))))\n    | extend SourceName=coalesce(tostring(column_ifexists('Computer','')),tostring(column_ifexists('DeviceName','')),tostring(column_ifexists('HostName','')),tostring(column_ifexists('Hostname','')),tostring(column_ifexists('DvcHostname','')),tostring(column_ifexists('_ResourceId','')),tostring(column_ifexists('UserPrincipalName','')),tostring(column_ifexists('AccountUpn','')),tostring(column_ifexists('AccountDisplayName','')),tostring(column_ifexists('AppId','')),'(no computer, resource or identity)'), Detail=coalesce(Product,tostring(column_ifexists('Facility','')),tostring(column_ifexists('EventID','')),tostring(column_ifexists('ActionType','')),tostring(column_ifexists('AppDisplayName','')),tostring(column_ifexists('Application','')),tostring(column_ifexists('Category','')),tostring(column_ifexists('OperationName','')),tostring(column_ifexists('Operation','')),tostring(column_ifexists('EventType','')),tostring(column_ifexists('Activity','')),'(no type)')\n    | extend SourceName=iff(SourceName startswith '/subscriptions/',tolower(SourceName),SourceName)\n    | extend SourceName=iff('{GroupBy}' == 'detail','',SourceName), Detail=iff('{GroupBy}' == 'source','',Detail);\nlet Total = toscalar(Rows | summarize sum(_BilledSize));\nRows\n| summarize Events=count(), MBTotal=sum(_BilledSize) / 1048576.0, MBBillable=sumif(_BilledSize,_IsBillable == true) / 1048576.0 by SourceName, Detail\n| top 500 by MBTotal desc\n| project SourceName, Detail, Events, MBBillable=round(MBBillable,3), MBPerDay=round(MBBillable / SourceDays,3), Percent=iff(Total > 0,round(100.0 * MBTotal * 1048576.0 / Total,2),0.0), MBTotal=round(MBTotal,3)",
+        "size": 0,
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "{Workspace}"
+        ],
+        "visualization": "table",
+        "noDataMessage": "The selected table has no rows in that window.",
+        "gridSettings": {
+          "filter": true,
+          "formatters": [
+            {
+              "columnMatch": "SourceName",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "60ch"
+              }
+            },
+            {
+              "columnMatch": "Detail",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "40ch"
+              }
+            },
+            {
+              "columnMatch": "MBBillable",
+              "formatter": 4,
+              "formatOptions": {
+                "palette": "blue",
+                "customColumnWidthSetting": "14ch"
+              },
+              "numberFormat": {
+                "unit": 0,
+                "options": {
+                  "style": "decimal",
+                  "maximumFractionDigits": 6
+                }
+              }
+            },
+            {
+              "columnMatch": "Percent",
+              "formatter": 4,
+              "formatOptions": {
+                "palette": "purple",
+                "customColumnWidthSetting": "12ch"
+              },
+              "numberFormat": {
+                "unit": 0,
+                "options": {
+                  "style": "decimal",
+                  "maximumFractionDigits": 6
+                }
+              }
+            }
+          ],
+          "labelSettings": [
+            {
+              "columnId": "SourceName",
+              "label": "Computer, resource or identity"
+            },
+            {
+              "columnId": "Detail",
+              "label": "Event type or product"
+            },
+            {
+              "columnId": "MBBillable",
+              "label": "Billable MB"
+            },
+            {
+              "columnId": "MBPerDay",
+              "label": "Billable MB / day"
+            },
+            {
+              "columnId": "Percent",
+              "label": "% of the table"
+            },
+            {
+              "columnId": "MBTotal",
+              "label": "Total MB"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 3,
+      "name": "sources-time",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "Top sources over time (MB)",
+        "query": "let SourceDays = {SourceWindow};\nlet Rows = table('{SourceTable}')\n    | where TimeGenerated > ago(SourceDays * 1d)\n    | extend Product=trim(@'\\s+',strcat(tostring(column_ifexists('DeviceVendor','')),' ',tostring(column_ifexists('DeviceProduct',''))))\n    | extend SourceName=coalesce(tostring(column_ifexists('Computer','')),tostring(column_ifexists('DeviceName','')),tostring(column_ifexists('HostName','')),tostring(column_ifexists('Hostname','')),tostring(column_ifexists('DvcHostname','')),tostring(column_ifexists('_ResourceId','')),tostring(column_ifexists('UserPrincipalName','')),tostring(column_ifexists('AccountUpn','')),tostring(column_ifexists('AccountDisplayName','')),tostring(column_ifexists('AppId','')),'(no computer, resource or identity)'), Detail=coalesce(Product,tostring(column_ifexists('Facility','')),tostring(column_ifexists('EventID','')),tostring(column_ifexists('ActionType','')),tostring(column_ifexists('AppDisplayName','')),tostring(column_ifexists('Application','')),tostring(column_ifexists('Category','')),tostring(column_ifexists('OperationName','')),tostring(column_ifexists('Operation','')),tostring(column_ifexists('EventType','')),tostring(column_ifexists('Activity','')),'(no type)')\n    | extend SourceName=iff(SourceName startswith '/subscriptions/',tolower(SourceName),SourceName)\n    | extend SourceName=iff('{GroupBy}' == 'detail','',SourceName), Detail=iff('{GroupBy}' == 'source','',Detail);\nlet Top = Rows\n    | summarize MB=sum(_BilledSize) by SourceName, Detail\n    | top 9 by MB\n    | project Key=strcat(SourceName,iff(isnotempty(SourceName) and isnotempty(Detail),' · ',''),Detail);\nRows\n| extend Key=strcat(SourceName,iff(isnotempty(SourceName) and isnotempty(Detail),' · ',''),Detail)\n| extend Series=iff(Key in (Top),Key,'Other')\n| summarize MB=round(sum(_BilledSize) / 1048576.0,3) by Series, TimeBucket=bin(TimeGenerated,iff(SourceDays <= 1,1h,1d))\n| order by TimeBucket asc",
+        "size": 0,
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "{Workspace}"
+        ],
+        "visualization": "timechart",
+        "noDataMessage": "No records for the current scope. Check the workspace and the period.",
+        "chartSettings": {
+          "showLegend": true,
+          "ymin": 0
+        }
+      }
+    },
+    {
+      "type": 1,
+      "name": "section-rules",
+      "content": {
+        "json": "## 3. Detection rules and the tables they read\nEvery scheduled or NRT rule with the tables it queries and the ones that got no data in the period."
+      }
+    },
+    {
+      "type": 3,
+      "name": "rule-kpis",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "Rules summary",
+        "query": "let RulesRaw = print Payload=parse_json(strcat('[',```{Rules}```,']'))\n    | mv-expand with_itemindex=Id R=Payload\n    | project Id, RuleName=tostring(R.displayName), Enabled=tobool(R.enabled), Severity=tostring(R.severity), RuleKind=iff(isempty(tostring(R.queryFrequency)),'NRT','Scheduled'), RuleQuery=tostring(R.query)\n    | where isnotempty(RuleName);\nlet Catalog = union\n    (print Names=split('{TableNames}',', '), Plans=split('{TablePlans}',', ')\n    | extend Aligned=array_length(Names) == array_length(Plans)\n    | mv-expand with_itemindex=i TableName=Names to typeof(string)\n    | project TableName, Plan=iff(Aligned,tostring(Plans[i]),'')),\n    (Usage\n    | where TimeGenerated {TimeRange}\n    | distinct TableName=DataType\n    | extend Plan='')\n    | where TableName matches regex @'^[A-Za-z_][A-Za-z0-9_]*$'\n    | summarize Plan=max(Plan) by TableName;\nlet Days = max_of(({TimeRange:end} - {TimeRange:start}) / 1d,1.0);\nlet Ingestion = materialize(Usage\n    | where TimeGenerated {TimeRange}\n    | summarize GBTotal=sum(Quantity) / 1024.0, GBBillable=sumif(Quantity,IsBillable == true) / 1024.0, Solutions=make_set(Solution,5) by TableName=DataType);\nlet RuleTables = materialize(RulesRaw\n    | extend CleanQuery=replace_regex(RuleQuery,@'//[^\\n]*','')\n    | extend Lets=coalesce(extract_all(@'\\blet\\s+([A-Za-z_][A-Za-z0-9_]*)',CleanQuery),dynamic([]))\n    | mv-apply F=coalesce(extract_all(@'(?:\\A|;|\\blet\\s+[A-Za-z_][A-Za-z0-9_]*\\s*=|\\bunion\\b|\\bjoin\\b[^(|]*\\(|\\blookup\\b[^(|]*\\()\\s*\\(?\\s*([A-Za-z_][A-Za-z0-9_]*)(\\s*[(:]?)',CleanQuery),dynamic([])) to typeof(dynamic) on (\n        where tostring(F[1]) !contains '(' and tostring(F[1]) !contains ':'\n        | summarize Sources=make_set(tostring(F[0])))\n    | extend NonTableSources=set_difference(set_union(coalesce(extract_all(@'\\b(_Im_[A-Za-z0-9_]+|_ASim_[A-Za-z0-9_]+|_GetWatchlist|im[A-Z][A-Za-z0-9_]*|ASim[A-Z][A-Za-z0-9_]*)\\b',CleanQuery),dynamic([])),Sources),Lets,dynamic([\"let\",\"print\",\"range\",\"union\",\"join\",\"lookup\",\"kind\",\"isfuzzy\",\"withsource\",\"view\",\"set\",\"declare\",\"pattern\",\"alias\",\"restrict\",\"evaluate\",\"find\",\"search\",\"true\",\"false\",\"datatable\",\"externaldata\",\"materialize\",\"toscalar\",\"on\",\"with\"]))\n    | extend Candidates=set_union(coalesce(extract_all(@'(?:\\A|[;({=]|\\bjoin\\b|\\blookup\\b|\\bunion\\b)(?:\\s*(?:kind|isfuzzy|withsource|hint\\.[A-Za-z]+)\\s*=\\s*[A-Za-z0-9_]+)*\\s*\\(?\\s*([A-Za-z_][A-Za-z0-9_]*)',CleanQuery),dynamic([])),coalesce(extract_all(@'\\)\\s*\\.\\s*([A-Za-z_][A-Za-z0-9_]*)',CleanQuery),dynamic([])),coalesce(extract_all(@'\\btable\\s*\\(\\s*[''\"]([A-Za-z_][A-Za-z0-9_]*)',CleanQuery),dynamic([])),coalesce(extract_all(@'([A-Za-z_][A-Za-z0-9_]*)',strcat_array(coalesce(extract_all(@'\\bunion\\b([^|;]*)',CleanQuery),dynamic([])),' ')),dynamic([])),NonTableSources,dynamic(['']))\n    | mv-expand Candidate=Candidates to typeof(string)\n    | join kind=leftouter (Catalog) on $left.Candidate == $right.TableName\n    | summarize Tables=make_set_if(TableName,isnotempty(TableName)), Others=make_set_if(Candidate,isempty(TableName) and set_has_element(NonTableSources,Candidate)) by Id, RuleName, Enabled, Severity, RuleKind\n    | extend Functions=strcat_array(array_sort_asc(Others),', ')\n    | project-away Others);\nlet RuleStates = materialize(RuleTables\n    | mv-expand TableName=iff(array_length(Tables) == 0,dynamic(['']),Tables) to typeof(string)\n    | join kind=leftouter (Ingestion | project TableName, GBTotal, GBBillable) on TableName\n    | summarize Tables=make_set_if(TableName,isnotempty(TableName)), NoDataTables=make_set_if(TableName,isnotempty(TableName) and coalesce(GBTotal,0.0) == 0), GBBillable=sum(coalesce(GBBillable,0.0)) by Id, RuleName, Enabled, Severity, RuleKind, Functions\n    | extend TableCount=array_length(Tables), NoDataCount=array_length(NoDataTables)\n    | extend Code=case(TableCount == 0 and isnotempty(Functions),4,TableCount == 0,3,NoDataCount == TableCount,1,NoDataCount > 0,2,5)\n    | extend State=case(Code == 1,'❌ Its tables have no data',Code == 2,'⚠️ Some table without data',Code == 3,'⚠️ No table detected',Code == 4,'ℹ️ Functions or parsers only','✅ Has data'));\nRuleStates\n| summarize Total=count(), WithData=countif(Code == 5), NoDataTables=countif(Code in (1,2)), NoTable=countif(Code in (3,4))\n| extend DistinctTables=toscalar(RuleStates | mv-expand Tables to typeof(string) | summarize dcount(Tables))\n| extend Tiles=pack_array(pack('Metric','Rules analyzed (scheduled and NRT)','Value',Total),pack('Metric','✅ Data in all their tables','Value',WithData),pack('Metric','❌ Some table without data','Value',NoDataTables),pack('Metric','⚠️ No table detected (functions, parsers...)','Value',NoTable),pack('Metric','Distinct tables used','Value',DistinctTables))\n| mv-expand Tiles\n| project Metric=tostring(Tiles.Metric), Value=toreal(Tiles.Value)",
+        "size": 0,
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "{Workspace}"
+        ],
+        "visualization": "tiles",
+        "noDataMessage": "No records for the current scope. Check the workspace and the period.",
+        "tileSettings": {
+          "showBorder": false,
+          "titleContent": {
+            "columnMatch": "Metric",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Value",
+            "formatter": 12,
+            "formatOptions": {
+              "palette": "auto"
+            },
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 2
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": 3,
+      "name": "rules",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "Analytics rules and the tables they read",
+        "query": "let RulesRaw = print Payload=parse_json(strcat('[',```{Rules}```,']'))\n    | mv-expand with_itemindex=Id R=Payload\n    | project Id, RuleName=tostring(R.displayName), Enabled=tobool(R.enabled), Severity=tostring(R.severity), RuleKind=iff(isempty(tostring(R.queryFrequency)),'NRT','Scheduled'), RuleQuery=tostring(R.query)\n    | where isnotempty(RuleName);\nlet Catalog = union\n    (print Names=split('{TableNames}',', '), Plans=split('{TablePlans}',', ')\n    | extend Aligned=array_length(Names) == array_length(Plans)\n    | mv-expand with_itemindex=i TableName=Names to typeof(string)\n    | project TableName, Plan=iff(Aligned,tostring(Plans[i]),'')),\n    (Usage\n    | where TimeGenerated {TimeRange}\n    | distinct TableName=DataType\n    | extend Plan='')\n    | where TableName matches regex @'^[A-Za-z_][A-Za-z0-9_]*$'\n    | summarize Plan=max(Plan) by TableName;\nlet Days = max_of(({TimeRange:end} - {TimeRange:start}) / 1d,1.0);\nlet Ingestion = materialize(Usage\n    | where TimeGenerated {TimeRange}\n    | summarize GBTotal=sum(Quantity) / 1024.0, GBBillable=sumif(Quantity,IsBillable == true) / 1024.0, Solutions=make_set(Solution,5) by TableName=DataType);\nlet RuleTables = materialize(RulesRaw\n    | extend CleanQuery=replace_regex(RuleQuery,@'//[^\\n]*','')\n    | extend Lets=coalesce(extract_all(@'\\blet\\s+([A-Za-z_][A-Za-z0-9_]*)',CleanQuery),dynamic([]))\n    | mv-apply F=coalesce(extract_all(@'(?:\\A|;|\\blet\\s+[A-Za-z_][A-Za-z0-9_]*\\s*=|\\bunion\\b|\\bjoin\\b[^(|]*\\(|\\blookup\\b[^(|]*\\()\\s*\\(?\\s*([A-Za-z_][A-Za-z0-9_]*)(\\s*[(:]?)',CleanQuery),dynamic([])) to typeof(dynamic) on (\n        where tostring(F[1]) !contains '(' and tostring(F[1]) !contains ':'\n        | summarize Sources=make_set(tostring(F[0])))\n    | extend NonTableSources=set_difference(set_union(coalesce(extract_all(@'\\b(_Im_[A-Za-z0-9_]+|_ASim_[A-Za-z0-9_]+|_GetWatchlist|im[A-Z][A-Za-z0-9_]*|ASim[A-Z][A-Za-z0-9_]*)\\b',CleanQuery),dynamic([])),Sources),Lets,dynamic([\"let\",\"print\",\"range\",\"union\",\"join\",\"lookup\",\"kind\",\"isfuzzy\",\"withsource\",\"view\",\"set\",\"declare\",\"pattern\",\"alias\",\"restrict\",\"evaluate\",\"find\",\"search\",\"true\",\"false\",\"datatable\",\"externaldata\",\"materialize\",\"toscalar\",\"on\",\"with\"]))\n    | extend Candidates=set_union(coalesce(extract_all(@'(?:\\A|[;({=]|\\bjoin\\b|\\blookup\\b|\\bunion\\b)(?:\\s*(?:kind|isfuzzy|withsource|hint\\.[A-Za-z]+)\\s*=\\s*[A-Za-z0-9_]+)*\\s*\\(?\\s*([A-Za-z_][A-Za-z0-9_]*)',CleanQuery),dynamic([])),coalesce(extract_all(@'\\)\\s*\\.\\s*([A-Za-z_][A-Za-z0-9_]*)',CleanQuery),dynamic([])),coalesce(extract_all(@'\\btable\\s*\\(\\s*[''\"]([A-Za-z_][A-Za-z0-9_]*)',CleanQuery),dynamic([])),coalesce(extract_all(@'([A-Za-z_][A-Za-z0-9_]*)',strcat_array(coalesce(extract_all(@'\\bunion\\b([^|;]*)',CleanQuery),dynamic([])),' ')),dynamic([])),NonTableSources,dynamic(['']))\n    | mv-expand Candidate=Candidates to typeof(string)\n    | join kind=leftouter (Catalog) on $left.Candidate == $right.TableName\n    | summarize Tables=make_set_if(TableName,isnotempty(TableName)), Others=make_set_if(Candidate,isempty(TableName) and set_has_element(NonTableSources,Candidate)) by Id, RuleName, Enabled, Severity, RuleKind\n    | extend Functions=strcat_array(array_sort_asc(Others),', ')\n    | project-away Others);\nlet RuleStates = materialize(RuleTables\n    | mv-expand TableName=iff(array_length(Tables) == 0,dynamic(['']),Tables) to typeof(string)\n    | join kind=leftouter (Ingestion | project TableName, GBTotal, GBBillable) on TableName\n    | summarize Tables=make_set_if(TableName,isnotempty(TableName)), NoDataTables=make_set_if(TableName,isnotempty(TableName) and coalesce(GBTotal,0.0) == 0), GBBillable=sum(coalesce(GBBillable,0.0)) by Id, RuleName, Enabled, Severity, RuleKind, Functions\n    | extend TableCount=array_length(Tables), NoDataCount=array_length(NoDataTables)\n    | extend Code=case(TableCount == 0 and isnotempty(Functions),4,TableCount == 0,3,NoDataCount == TableCount,1,NoDataCount > 0,2,5)\n    | extend State=case(Code == 1,'❌ Its tables have no data',Code == 2,'⚠️ Some table without data',Code == 3,'⚠️ No table detected',Code == 4,'ℹ️ Functions or parsers only','✅ Has data'));\nRuleStates\n| where '{Show}' == 'All' or Code < 5\n| order by Code asc, Enabled desc, RuleName asc\n| take 2000\n| project State, RuleName, Enabled=iff(Enabled,'Yes','No'), Severity=Severity, RuleKind, Tables=strcat_array(Tables,', '), NoDataTables=strcat_array(NoDataTables,', '), Functions, GBBillable=case(GBBillable < 0.001,round(GBBillable,6),GBBillable < 1,round(GBBillable,3),round(GBBillable,2))",
+        "size": 0,
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "{Workspace}"
+        ],
+        "visualization": "table",
+        "noDataMessage": "ℹ️ No scheduled or NRT rules were read. Check that your account has Microsoft Sentinel Reader on the workspace and the selected scope.",
+        "gridSettings": {
+          "filter": true,
+          "formatters": [
+            {
+              "columnMatch": "State",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "✅",
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "⚠️",
+                    "representation": "orange",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "❌",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "ℹ️",
+                    "representation": "blue",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "gray",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "30ch"
+              }
+            },
+            {
+              "columnMatch": "RuleName",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "60ch"
+              }
+            },
+            {
+              "columnMatch": "Tables",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "50ch"
+              }
+            },
+            {
+              "columnMatch": "NoDataTables",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "40ch"
+              }
+            },
+            {
+              "columnMatch": "Functions",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "40ch"
+              }
+            }
+          ],
+          "labelSettings": [
+            {
+              "columnId": "RuleName",
+              "label": "Rule"
+            },
+            {
+              "columnId": "RuleKind",
+              "label": "Kind"
+            },
+            {
+              "columnId": "NoDataTables",
+              "label": "Tables with no data in the period"
+            },
+            {
+              "columnId": "Functions",
+              "label": "Functions or parsers"
+            },
+            {
+              "columnId": "GBBillable",
+              "label": "Billable GB of its tables"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 1,
+      "name": "notes",
+      "content": {
+        "json": "## How to read it and limits\n- **Volume**: `Usage` summarizes per hour and table in GB; *billable* excludes free tables. It can lag 1-3 hours behind.\n- **Rules**: only Microsoft Sentinel **scheduled and NRT** rules (the ones with a KQL query), read through the analytics rules API. Fusion, ML, Microsoft Security and **Defender XDR custom detections** are not included.\n- **Table detection**: the text of each query is parsed and workspace table names are recognized in table positions (start of a statement, `let x =`, `union`, `join`, `lookup`, `workspace().`, `table()`). Comments are ignored. **ASIM parsers, functions and watchlists** are not resolved: they show up under *Functions or parsers*. Expect the odd false positive if a column is named like a table and comes right after `(` or `=`.\n- **Ingestion without rules doesn't mean useless**: hunting, UEBA, workbooks, Defender XDR, retention or compliance may use it. Treat it as a starting point to decide on filtering or the table plan.\n- **Size**: the rules travel inside each query and Log Analytics accepts about **1 MB** per request (roughly 250-300 rules). If a panel shows *Request entity too large*, analyze enabled rules only or use the `02-tables-in-rules.ps1` script.\n- If a rule has three backticks in a row in its query or description, the rule panels fail with a syntax error: use the script.\n- **By source**: reads the rows of the selected table. On tables with tens of GB per day, 7 or 30 days may be slow or time out.\n- **Permissions**: Microsoft Sentinel Reader (rules) and Log Analytics Reader (data). Current snapshot, times in UTC and up to 2000 rows per list."
+      }
+    }
+  ],
+  "isLocked": true,
+  "fallbackResourceIds": [
+    "Azure Monitor"
+  ]
+}

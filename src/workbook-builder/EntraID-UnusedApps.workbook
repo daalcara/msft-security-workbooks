@@ -1,0 +1,489 @@
+{
+  "version": "Notebook/1.0",
+  "items": [
+    {
+      "type": 1,
+      "name": "header",
+      "content": {
+        "json": "# Entra ID | Apps with no sign-ins\n### Applications whose last recorded activity is older than a threshold (30 days, 6 months, 1 year...)\nUses the Microsoft Entra sign-in logs sent to Log Analytics. An app counts as **active** if it shows up as the client or as the resource (API) in any sign-in: interactive user, non-interactive user, service principal or managed identity, successful or failed.\n\n**How to use it**\n1. Pick the **workspace** that receives the Entra logs and the **history to analyze**.\n2. Pick the **inactivity threshold** and the app **owner** (Microsoft apps are excluded by default).\n3. Check the **data coverage** first: \"unused for 1 year\" only holds if every table has at least 1 year of history and ingestion is still running.\n\n| Icon | Meaning |\n|---|---|\n| 🟢 | Active: there is activity within the threshold |\n| 🟡 🟠 🔴 | Inactive: no activity for the threshold or longer (🟡 under 6 months, 🟠 6-12 months, 🔴 1 year or more) |\n| ✅ ⚠️ ❌ | Data coverage: enough, limited or no data |"
+      }
+    },
+    {
+      "type": 9,
+      "name": "parameters",
+      "content": {
+        "version": "KqlParameterItem/1.0",
+        "style": "pills",
+        "parameters": [
+          {
+            "id": "subscription",
+            "version": "KqlParameterItem/1.0",
+            "name": "Subscription",
+            "label": "Subscriptions to search for the workspace",
+            "type": 6,
+            "isRequired": true,
+            "multiSelect": true,
+            "quote": "'",
+            "delimiter": ",",
+            "typeSettings": {
+              "additionalResourceOptions": [
+                "value::all"
+              ],
+              "includeAll": true,
+              "showDefault": false
+            },
+            "value": [
+              "value::all"
+            ]
+          },
+          {
+            "id": "workspace",
+            "version": "KqlParameterItem/1.0",
+            "name": "Workspace",
+            "label": "Log Analytics workspace (Entra logs)",
+            "type": 2,
+            "isRequired": true,
+            "multiSelect": false,
+            "query": "resources\n| where type =~ 'microsoft.operationalinsights/workspaces'\n| extend Retention=toint(properties.retentionInDays), JoinKey=1\n| join kind=inner (resources | where type =~ 'microsoft.operationalinsights/workspaces' | summarize MaxRetention=max(toint(properties.retentionInDays)) | extend JoinKey=1) on JoinKey\n| order by Retention desc, name asc\n| project value=id, label=strcat(name,' · ',tostring(Retention),' days of retention (',resourceGroup,')'), selected=(Retention == MaxRetention)",
+            "crossComponentResources": [
+              "{Subscription}"
+            ],
+            "typeSettings": {
+              "additionalResourceOptions": [],
+              "showDefault": false
+            },
+            "queryType": 1,
+            "resourceType": "microsoft.resourcegraph/resources"
+          },
+          {
+            "id": "timerange",
+            "version": "KqlParameterItem/1.0",
+            "name": "TimeRange",
+            "label": "History to analyze",
+            "type": 4,
+            "isRequired": true,
+            "typeSettings": {
+              "selectableValues": [
+                {
+                  "durationMs": 7776000000
+                },
+                {
+                  "durationMs": 15552000000
+                },
+                {
+                  "durationMs": 31536000000
+                },
+                {
+                  "durationMs": 63072000000
+                }
+              ],
+              "allowCustom": true
+            },
+            "value": {
+              "durationMs": 63072000000
+            }
+          },
+          {
+            "id": "days",
+            "version": "KqlParameterItem/1.0",
+            "name": "Days",
+            "label": "No activity for",
+            "type": 2,
+            "isRequired": true,
+            "typeSettings": {
+              "additionalResourceOptions": [],
+              "showDefault": false
+            },
+            "jsonData": "[{\"value\":\"30\",\"label\":\"30 days\"},{\"value\":\"60\",\"label\":\"60 days\"},{\"value\":\"90\",\"label\":\"90 days (3 months)\"},{\"value\":\"180\",\"label\":\"180 days (6 months)\"},{\"value\":\"365\",\"label\":\"365 days (1 year)\",\"selected\":true},{\"value\":\"730\",\"label\":\"730 days (2 years)\"}]",
+            "value": "365"
+          },
+          {
+            "id": "owner",
+            "version": "KqlParameterItem/1.0",
+            "name": "OwnerFilter",
+            "label": "App owner",
+            "type": 2,
+            "isRequired": true,
+            "typeSettings": {
+              "additionalResourceOptions": [],
+              "showDefault": false
+            },
+            "jsonData": "[{\"value\":\"Own and third-party\",\"label\":\"Own and third-party\",\"selected\":true},{\"value\":\"Own\",\"label\":\"Own\"},{\"value\":\"Third-party\",\"label\":\"Third-party\"},{\"value\":\"Microsoft\",\"label\":\"Microsoft\"},{\"value\":\"All\",\"label\":\"All\"}]",
+            "value": "Own and third-party"
+          },
+          {
+            "id": "show",
+            "version": "KqlParameterItem/1.0",
+            "name": "Show",
+            "label": "Show",
+            "type": 2,
+            "isRequired": true,
+            "typeSettings": {
+              "additionalResourceOptions": [],
+              "showDefault": false
+            },
+            "jsonData": "[{\"value\":\"Inactive only\",\"label\":\"Inactive only\",\"selected\":true},{\"value\":\"All\",\"label\":\"All\"}]",
+            "value": "Inactive only"
+          }
+        ]
+      }
+    },
+    {
+      "type": 3,
+      "name": "coverage",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "Data coverage: which sign-ins are there and since when",
+        "query": "let SignInUsage = materialize(union isfuzzy=true\n    (SigninLogs\n    | where TimeGenerated {TimeRange}\n    | summarize LastSeen=max(TimeGenerated), FirstSeen=min(TimeGenerated), SignIns=count(), Succeeded=countif(tostring(column_ifexists('ResultType','')) == '0') by Tenant=tostring(column_ifexists('AADTenantId','')), AppId=tolower(tostring(column_ifexists('AppId',''))), App=tostring(coalesce(column_ifexists('AppDisplayName',''),column_ifexists('ServicePrincipalName',''))), AppOwner=tolower(tostring(column_ifexists('AppOwnerTenantId',''))), ResId=tolower(tostring(column_ifexists('ResourceIdentity',''))), ResName=tostring(column_ifexists('ResourceDisplayName','')), ResOwner=tolower(tostring(column_ifexists('ResourceOwnerTenantId','')))\n    | extend SignInType='Interactive user'),\n    (AADNonInteractiveUserSignInLogs\n    | where TimeGenerated {TimeRange}\n    | summarize LastSeen=max(TimeGenerated), FirstSeen=min(TimeGenerated), SignIns=count(), Succeeded=countif(tostring(column_ifexists('ResultType','')) == '0') by Tenant=tostring(column_ifexists('AADTenantId','')), AppId=tolower(tostring(column_ifexists('AppId',''))), App=tostring(coalesce(column_ifexists('AppDisplayName',''),column_ifexists('ServicePrincipalName',''))), AppOwner=tolower(tostring(column_ifexists('AppOwnerTenantId',''))), ResId=tolower(tostring(column_ifexists('ResourceIdentity',''))), ResName=tostring(column_ifexists('ResourceDisplayName','')), ResOwner=tolower(tostring(column_ifexists('ResourceOwnerTenantId','')))\n    | extend SignInType='Non-interactive user'),\n    (AADServicePrincipalSignInLogs\n    | where TimeGenerated {TimeRange}\n    | summarize LastSeen=max(TimeGenerated), FirstSeen=min(TimeGenerated), SignIns=count(), Succeeded=countif(tostring(column_ifexists('ResultType','')) == '0') by Tenant=tostring(column_ifexists('AADTenantId','')), AppId=tolower(tostring(column_ifexists('AppId',''))), App=tostring(coalesce(column_ifexists('AppDisplayName',''),column_ifexists('ServicePrincipalName',''))), AppOwner=tolower(tostring(column_ifexists('AppOwnerTenantId',''))), ResId=tolower(tostring(column_ifexists('ResourceIdentity',''))), ResName=tostring(column_ifexists('ResourceDisplayName','')), ResOwner=tolower(tostring(column_ifexists('ResourceOwnerTenantId','')))\n    | extend SignInType='Service principal'),\n    (AADManagedIdentitySignInLogs\n    | where TimeGenerated {TimeRange}\n    | summarize LastSeen=max(TimeGenerated), FirstSeen=min(TimeGenerated), SignIns=count(), Succeeded=countif(tostring(column_ifexists('ResultType','')) == '0') by Tenant=tostring(column_ifexists('AADTenantId','')), AppId=tolower(tostring(column_ifexists('AppId',''))), App=tostring(coalesce(column_ifexists('AppDisplayName',''),column_ifexists('ServicePrincipalName',''))), AppOwner=tolower(tostring(column_ifexists('AppOwnerTenantId',''))), ResId=tolower(tostring(column_ifexists('ResourceIdentity',''))), ResName=tostring(column_ifexists('ResourceDisplayName','')), ResOwner=tolower(tostring(column_ifexists('ResourceOwnerTenantId','')))\n    | extend SignInType='Managed identity'),\n    (MicrosoftServicePrincipalSignInLogs\n    | where TimeGenerated {TimeRange}\n    | summarize LastSeen=max(TimeGenerated), FirstSeen=min(TimeGenerated), SignIns=count(), Succeeded=countif(tostring(column_ifexists('ResultType','')) == '0') by Tenant=tostring(column_ifexists('AADTenantId','')), AppId=tolower(tostring(column_ifexists('AppId',''))), App=tostring(coalesce(column_ifexists('AppDisplayName',''),column_ifexists('ServicePrincipalName',''))), AppOwner=tolower(tostring(column_ifexists('AppOwnerTenantId',''))), ResId=tolower(tostring(column_ifexists('ResourceIdentity',''))), ResName=tostring(column_ifexists('ResourceDisplayName','')), ResOwner=tolower(tostring(column_ifexists('ResourceOwnerTenantId','')))\n    | extend SignInType='Microsoft service principal'));\nlet Expected = datatable(SignInType:string, TableName:string, Details:string, Required:bool, SortOrder:int)[\n    'Interactive user','SigninLogs','User sign-ins',true,1,\n    'Non-interactive user','AADNonInteractiveUserSignInLogs','Tokens refreshed on behalf of users',true,2,\n    'Service principal','AADServicePrincipalSignInLogs','Apps that authenticate with their own credentials (client credentials)',true,3,\n    'Managed identity','AADManagedIdentitySignInLogs','Managed identities of Azure resources',true,4,\n    'Microsoft service principal','MicrosoftServicePrincipalSignInLogs','Microsoft first-party apps accessing your tenant',false,5\n];\nExpected\n| lookup kind=leftouter (SignInUsage | summarize Records=sum(SignIns), AppCount=dcount(AppId), FirstSeen=min(FirstSeen), LastSeen=max(LastSeen) by SignInType) on SignInType\n| extend Records=coalesce(Records,tolong(0)), AppCount=coalesce(AppCount,tolong(0))\n| extend HistoryDays=max_of(tolong((now() - FirstSeen) / 1d),tolong(0)), DaysSinceLast=max_of(tolong((now() - LastSeen) / 1d),tolong(0))\n| extend State=case(Records == 0 and Required,'❌ No data',Records == 0,'➖ No data (optional)',DaysSinceLast >= 3,'⚠️ Ingestion stopped',HistoryDays < {Days},'⚠️ Not enough history','✅ Enough')\n| extend Note=case(Records == 0 and Required,'No records in this workspace: pick the one receiving Entra logs or enable this category in the diagnostic settings',Records == 0,'Only shows up if the Entra diagnostic setting sends this category',DaysSinceLast >= 3,strcat('Last record ',DaysSinceLast,' days ago: apps used since then will look inactive'),HistoryDays < {Days},strcat('Only ',HistoryDays,' days of history vs the {Days}-day threshold: you cannot claim {Days} days of inactivity'),'Covers the selected threshold')\n| order by SortOrder asc\n| project State, Source=SignInType, TableName, Details, Records, AppCount, FirstRecord=format_datetime(FirstSeen,'yyyy-MM-dd'), LastRecord=format_datetime(LastSeen,'yyyy-MM-dd HH:mm'), HistoryDays, Note",
+        "size": 0,
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "{Workspace}"
+        ],
+        "visualization": "table",
+        "noDataMessage": "No records: pick the Log Analytics workspace that receives the Entra sign-in logs.",
+        "gridSettings": {
+          "formatters": [
+            {
+              "columnMatch": "State",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "✅",
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "⚠️",
+                    "representation": "orange",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "❌",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "gray",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "26ch"
+              }
+            },
+            {
+              "columnMatch": "Source",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "26ch"
+              }
+            },
+            {
+              "columnMatch": "TableName",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "38ch"
+              }
+            },
+            {
+              "columnMatch": "Details",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "60ch"
+              }
+            }
+          ],
+          "labelSettings": [
+            {
+              "columnId": "TableName",
+              "label": "Table"
+            },
+            {
+              "columnId": "Details",
+              "label": "What it records"
+            },
+            {
+              "columnId": "AppCount",
+              "label": "Apps"
+            },
+            {
+              "columnId": "FirstRecord",
+              "label": "First record"
+            },
+            {
+              "columnId": "LastRecord",
+              "label": "Last record (UTC)"
+            },
+            {
+              "columnId": "HistoryDays",
+              "label": "Days of history"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 3,
+      "name": "kpis",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "Summary",
+        "query": "let SignInUsage = materialize(union isfuzzy=true\n    (SigninLogs\n    | where TimeGenerated {TimeRange}\n    | summarize LastSeen=max(TimeGenerated), FirstSeen=min(TimeGenerated), SignIns=count(), Succeeded=countif(tostring(column_ifexists('ResultType','')) == '0') by Tenant=tostring(column_ifexists('AADTenantId','')), AppId=tolower(tostring(column_ifexists('AppId',''))), App=tostring(coalesce(column_ifexists('AppDisplayName',''),column_ifexists('ServicePrincipalName',''))), AppOwner=tolower(tostring(column_ifexists('AppOwnerTenantId',''))), ResId=tolower(tostring(column_ifexists('ResourceIdentity',''))), ResName=tostring(column_ifexists('ResourceDisplayName','')), ResOwner=tolower(tostring(column_ifexists('ResourceOwnerTenantId','')))\n    | extend SignInType='Interactive user'),\n    (AADNonInteractiveUserSignInLogs\n    | where TimeGenerated {TimeRange}\n    | summarize LastSeen=max(TimeGenerated), FirstSeen=min(TimeGenerated), SignIns=count(), Succeeded=countif(tostring(column_ifexists('ResultType','')) == '0') by Tenant=tostring(column_ifexists('AADTenantId','')), AppId=tolower(tostring(column_ifexists('AppId',''))), App=tostring(coalesce(column_ifexists('AppDisplayName',''),column_ifexists('ServicePrincipalName',''))), AppOwner=tolower(tostring(column_ifexists('AppOwnerTenantId',''))), ResId=tolower(tostring(column_ifexists('ResourceIdentity',''))), ResName=tostring(column_ifexists('ResourceDisplayName','')), ResOwner=tolower(tostring(column_ifexists('ResourceOwnerTenantId','')))\n    | extend SignInType='Non-interactive user'),\n    (AADServicePrincipalSignInLogs\n    | where TimeGenerated {TimeRange}\n    | summarize LastSeen=max(TimeGenerated), FirstSeen=min(TimeGenerated), SignIns=count(), Succeeded=countif(tostring(column_ifexists('ResultType','')) == '0') by Tenant=tostring(column_ifexists('AADTenantId','')), AppId=tolower(tostring(column_ifexists('AppId',''))), App=tostring(coalesce(column_ifexists('AppDisplayName',''),column_ifexists('ServicePrincipalName',''))), AppOwner=tolower(tostring(column_ifexists('AppOwnerTenantId',''))), ResId=tolower(tostring(column_ifexists('ResourceIdentity',''))), ResName=tostring(column_ifexists('ResourceDisplayName','')), ResOwner=tolower(tostring(column_ifexists('ResourceOwnerTenantId','')))\n    | extend SignInType='Service principal'),\n    (AADManagedIdentitySignInLogs\n    | where TimeGenerated {TimeRange}\n    | summarize LastSeen=max(TimeGenerated), FirstSeen=min(TimeGenerated), SignIns=count(), Succeeded=countif(tostring(column_ifexists('ResultType','')) == '0') by Tenant=tostring(column_ifexists('AADTenantId','')), AppId=tolower(tostring(column_ifexists('AppId',''))), App=tostring(coalesce(column_ifexists('AppDisplayName',''),column_ifexists('ServicePrincipalName',''))), AppOwner=tolower(tostring(column_ifexists('AppOwnerTenantId',''))), ResId=tolower(tostring(column_ifexists('ResourceIdentity',''))), ResName=tostring(column_ifexists('ResourceDisplayName','')), ResOwner=tolower(tostring(column_ifexists('ResourceOwnerTenantId','')))\n    | extend SignInType='Managed identity'),\n    (MicrosoftServicePrincipalSignInLogs\n    | where TimeGenerated {TimeRange}\n    | summarize LastSeen=max(TimeGenerated), FirstSeen=min(TimeGenerated), SignIns=count(), Succeeded=countif(tostring(column_ifexists('ResultType','')) == '0') by Tenant=tostring(column_ifexists('AADTenantId','')), AppId=tolower(tostring(column_ifexists('AppId',''))), App=tostring(coalesce(column_ifexists('AppDisplayName',''),column_ifexists('ServicePrincipalName',''))), AppOwner=tolower(tostring(column_ifexists('AppOwnerTenantId',''))), ResId=tolower(tostring(column_ifexists('ResourceIdentity',''))), ResName=tostring(column_ifexists('ResourceDisplayName','')), ResOwner=tolower(tostring(column_ifexists('ResourceOwnerTenantId','')))\n    | extend SignInType='Microsoft service principal'));\nlet Activity = union\n    (SignInUsage | project Tenant, Id=AppId, AppName=App, OwnerTenant=AppOwner, Role='Client', SignInType, LastSeen, FirstSeen, SignIns, Succeeded),\n    (SignInUsage | project Tenant, Id=ResId, AppName=ResName, OwnerTenant=ResOwner, Role='Resource', SignInType, LastSeen, FirstSeen, SignIns, Succeeded)\n    | where isnotempty(Id);\nlet Apps = Activity\n    | summarize arg_max(LastSeen, SignInType, Role), FirstSeen=min(FirstSeen), SignIns=sum(SignIns), Succeeded=sum(Succeeded), SignInTypes=make_set(SignInType), AppName=take_anyif(AppName,isnotempty(AppName)), OwnerTenant=take_anyif(OwnerTenant,isnotempty(OwnerTenant)), Tenant=take_any(Tenant) by Id\n    | extend Owner=case(isempty(OwnerTenant),'Unknown',OwnerTenant == tolower(Tenant),'Own',OwnerTenant in ('f8cdef31-a31e-4b4a-93e4-5f571e91255a','72f988bf-86f1-41af-91ab-2d7cd011db47'),'Microsoft','Third-party')\n    | extend DaysIdle=max_of(tolong((now() - LastSeen) / 1d),tolong(0))\n    | extend Inactive=DaysIdle >= {Days}\n    | extend State=iff(Inactive,case(DaysIdle >= 365,'🔴 Inactive ≥ 1 year',DaysIdle >= 180,'🟠 Inactive 6-12 months','🟡 Inactive < 6 months'),'🟢 Active')\n    | extend AgeBucket=case(DaysIdle < 30,'< 30 days',DaysIdle < 90,'30-89 days',DaysIdle < 180,'90-179 days',DaysIdle < 365,'180-364 days','≥ 365 days')\n    | extend BucketOrder=case(DaysIdle < 30,1,DaysIdle < 90,2,DaysIdle < 180,3,DaysIdle < 365,4,5)\n    | where case('{OwnerFilter}' == 'All',true,'{OwnerFilter}' == 'Own and third-party',Owner != 'Microsoft','{OwnerFilter}' == 'Own',Owner == 'Own',Owner == '{OwnerFilter}');\nApps\n| summarize Total=count(), InactiveApps=countif(Inactive)\n| extend ActiveApps=Total - InactiveApps, Percent=iff(Total == 0,0.0,round(100.0 * InactiveApps / Total,0))\n| extend Tiles=pack_array(pack('Metric','Apps with recorded activity','Value',Total),pack('Metric','🟢 Active in the last {Days} days','Value',ActiveApps),pack('Metric','🔴 No activity for {Days} days or more','Value',InactiveApps),pack('Metric','% of apps with no activity','Value',Percent))\n| mv-expand Tiles\n| project Metric=tostring(Tiles.Metric), Value=toreal(Tiles.Value)",
+        "size": 0,
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "{Workspace}"
+        ],
+        "visualization": "tiles",
+        "noDataMessage": "No records for the current scope. Check the workspace and the history; missing data does not mean the apps are unused.",
+        "tileSettings": {
+          "showBorder": false,
+          "titleContent": {
+            "columnMatch": "Metric",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Value",
+            "formatter": 12,
+            "formatOptions": {
+              "palette": "auto"
+            },
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": 3,
+      "name": "aging",
+      "customWidth": "35",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "Apps by age of their last activity",
+        "query": "let SignInUsage = materialize(union isfuzzy=true\n    (SigninLogs\n    | where TimeGenerated {TimeRange}\n    | summarize LastSeen=max(TimeGenerated), FirstSeen=min(TimeGenerated), SignIns=count(), Succeeded=countif(tostring(column_ifexists('ResultType','')) == '0') by Tenant=tostring(column_ifexists('AADTenantId','')), AppId=tolower(tostring(column_ifexists('AppId',''))), App=tostring(coalesce(column_ifexists('AppDisplayName',''),column_ifexists('ServicePrincipalName',''))), AppOwner=tolower(tostring(column_ifexists('AppOwnerTenantId',''))), ResId=tolower(tostring(column_ifexists('ResourceIdentity',''))), ResName=tostring(column_ifexists('ResourceDisplayName','')), ResOwner=tolower(tostring(column_ifexists('ResourceOwnerTenantId','')))\n    | extend SignInType='Interactive user'),\n    (AADNonInteractiveUserSignInLogs\n    | where TimeGenerated {TimeRange}\n    | summarize LastSeen=max(TimeGenerated), FirstSeen=min(TimeGenerated), SignIns=count(), Succeeded=countif(tostring(column_ifexists('ResultType','')) == '0') by Tenant=tostring(column_ifexists('AADTenantId','')), AppId=tolower(tostring(column_ifexists('AppId',''))), App=tostring(coalesce(column_ifexists('AppDisplayName',''),column_ifexists('ServicePrincipalName',''))), AppOwner=tolower(tostring(column_ifexists('AppOwnerTenantId',''))), ResId=tolower(tostring(column_ifexists('ResourceIdentity',''))), ResName=tostring(column_ifexists('ResourceDisplayName','')), ResOwner=tolower(tostring(column_ifexists('ResourceOwnerTenantId','')))\n    | extend SignInType='Non-interactive user'),\n    (AADServicePrincipalSignInLogs\n    | where TimeGenerated {TimeRange}\n    | summarize LastSeen=max(TimeGenerated), FirstSeen=min(TimeGenerated), SignIns=count(), Succeeded=countif(tostring(column_ifexists('ResultType','')) == '0') by Tenant=tostring(column_ifexists('AADTenantId','')), AppId=tolower(tostring(column_ifexists('AppId',''))), App=tostring(coalesce(column_ifexists('AppDisplayName',''),column_ifexists('ServicePrincipalName',''))), AppOwner=tolower(tostring(column_ifexists('AppOwnerTenantId',''))), ResId=tolower(tostring(column_ifexists('ResourceIdentity',''))), ResName=tostring(column_ifexists('ResourceDisplayName','')), ResOwner=tolower(tostring(column_ifexists('ResourceOwnerTenantId','')))\n    | extend SignInType='Service principal'),\n    (AADManagedIdentitySignInLogs\n    | where TimeGenerated {TimeRange}\n    | summarize LastSeen=max(TimeGenerated), FirstSeen=min(TimeGenerated), SignIns=count(), Succeeded=countif(tostring(column_ifexists('ResultType','')) == '0') by Tenant=tostring(column_ifexists('AADTenantId','')), AppId=tolower(tostring(column_ifexists('AppId',''))), App=tostring(coalesce(column_ifexists('AppDisplayName',''),column_ifexists('ServicePrincipalName',''))), AppOwner=tolower(tostring(column_ifexists('AppOwnerTenantId',''))), ResId=tolower(tostring(column_ifexists('ResourceIdentity',''))), ResName=tostring(column_ifexists('ResourceDisplayName','')), ResOwner=tolower(tostring(column_ifexists('ResourceOwnerTenantId','')))\n    | extend SignInType='Managed identity'),\n    (MicrosoftServicePrincipalSignInLogs\n    | where TimeGenerated {TimeRange}\n    | summarize LastSeen=max(TimeGenerated), FirstSeen=min(TimeGenerated), SignIns=count(), Succeeded=countif(tostring(column_ifexists('ResultType','')) == '0') by Tenant=tostring(column_ifexists('AADTenantId','')), AppId=tolower(tostring(column_ifexists('AppId',''))), App=tostring(coalesce(column_ifexists('AppDisplayName',''),column_ifexists('ServicePrincipalName',''))), AppOwner=tolower(tostring(column_ifexists('AppOwnerTenantId',''))), ResId=tolower(tostring(column_ifexists('ResourceIdentity',''))), ResName=tostring(column_ifexists('ResourceDisplayName','')), ResOwner=tolower(tostring(column_ifexists('ResourceOwnerTenantId','')))\n    | extend SignInType='Microsoft service principal'));\nlet Activity = union\n    (SignInUsage | project Tenant, Id=AppId, AppName=App, OwnerTenant=AppOwner, Role='Client', SignInType, LastSeen, FirstSeen, SignIns, Succeeded),\n    (SignInUsage | project Tenant, Id=ResId, AppName=ResName, OwnerTenant=ResOwner, Role='Resource', SignInType, LastSeen, FirstSeen, SignIns, Succeeded)\n    | where isnotempty(Id);\nlet Apps = Activity\n    | summarize arg_max(LastSeen, SignInType, Role), FirstSeen=min(FirstSeen), SignIns=sum(SignIns), Succeeded=sum(Succeeded), SignInTypes=make_set(SignInType), AppName=take_anyif(AppName,isnotempty(AppName)), OwnerTenant=take_anyif(OwnerTenant,isnotempty(OwnerTenant)), Tenant=take_any(Tenant) by Id\n    | extend Owner=case(isempty(OwnerTenant),'Unknown',OwnerTenant == tolower(Tenant),'Own',OwnerTenant in ('f8cdef31-a31e-4b4a-93e4-5f571e91255a','72f988bf-86f1-41af-91ab-2d7cd011db47'),'Microsoft','Third-party')\n    | extend DaysIdle=max_of(tolong((now() - LastSeen) / 1d),tolong(0))\n    | extend Inactive=DaysIdle >= {Days}\n    | extend State=iff(Inactive,case(DaysIdle >= 365,'🔴 Inactive ≥ 1 year',DaysIdle >= 180,'🟠 Inactive 6-12 months','🟡 Inactive < 6 months'),'🟢 Active')\n    | extend AgeBucket=case(DaysIdle < 30,'< 30 days',DaysIdle < 90,'30-89 days',DaysIdle < 180,'90-179 days',DaysIdle < 365,'180-364 days','≥ 365 days')\n    | extend BucketOrder=case(DaysIdle < 30,1,DaysIdle < 90,2,DaysIdle < 180,3,DaysIdle < 365,4,5)\n    | where case('{OwnerFilter}' == 'All',true,'{OwnerFilter}' == 'Own and third-party',Owner != 'Microsoft','{OwnerFilter}' == 'Own',Owner == 'Own',Owner == '{OwnerFilter}');\nApps\n| summarize AppCount=count() by AgeBucket, BucketOrder\n| order by BucketOrder asc\n| project AgeBucket, AppCount",
+        "size": 0,
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "{Workspace}"
+        ],
+        "visualization": "piechart",
+        "noDataMessage": "No records for the current scope. Check the workspace and the history; missing data does not mean the apps are unused.",
+        "chartSettings": {
+          "showLegend": true,
+          "seriesLabelSettings": [
+            {
+              "seriesName": "< 30 days",
+              "color": "green"
+            },
+            {
+              "seriesName": "30-89 days",
+              "color": "yellow"
+            },
+            {
+              "seriesName": "90-179 days",
+              "color": "orange"
+            },
+            {
+              "seriesName": "180-364 days",
+              "color": "redBright"
+            },
+            {
+              "seriesName": "≥ 365 days",
+              "color": "red"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 3,
+      "name": "list",
+      "customWidth": "65",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "Apps with no activity (last recorded activity)",
+        "query": "let SignInUsage = materialize(union isfuzzy=true\n    (SigninLogs\n    | where TimeGenerated {TimeRange}\n    | summarize LastSeen=max(TimeGenerated), FirstSeen=min(TimeGenerated), SignIns=count(), Succeeded=countif(tostring(column_ifexists('ResultType','')) == '0') by Tenant=tostring(column_ifexists('AADTenantId','')), AppId=tolower(tostring(column_ifexists('AppId',''))), App=tostring(coalesce(column_ifexists('AppDisplayName',''),column_ifexists('ServicePrincipalName',''))), AppOwner=tolower(tostring(column_ifexists('AppOwnerTenantId',''))), ResId=tolower(tostring(column_ifexists('ResourceIdentity',''))), ResName=tostring(column_ifexists('ResourceDisplayName','')), ResOwner=tolower(tostring(column_ifexists('ResourceOwnerTenantId','')))\n    | extend SignInType='Interactive user'),\n    (AADNonInteractiveUserSignInLogs\n    | where TimeGenerated {TimeRange}\n    | summarize LastSeen=max(TimeGenerated), FirstSeen=min(TimeGenerated), SignIns=count(), Succeeded=countif(tostring(column_ifexists('ResultType','')) == '0') by Tenant=tostring(column_ifexists('AADTenantId','')), AppId=tolower(tostring(column_ifexists('AppId',''))), App=tostring(coalesce(column_ifexists('AppDisplayName',''),column_ifexists('ServicePrincipalName',''))), AppOwner=tolower(tostring(column_ifexists('AppOwnerTenantId',''))), ResId=tolower(tostring(column_ifexists('ResourceIdentity',''))), ResName=tostring(column_ifexists('ResourceDisplayName','')), ResOwner=tolower(tostring(column_ifexists('ResourceOwnerTenantId','')))\n    | extend SignInType='Non-interactive user'),\n    (AADServicePrincipalSignInLogs\n    | where TimeGenerated {TimeRange}\n    | summarize LastSeen=max(TimeGenerated), FirstSeen=min(TimeGenerated), SignIns=count(), Succeeded=countif(tostring(column_ifexists('ResultType','')) == '0') by Tenant=tostring(column_ifexists('AADTenantId','')), AppId=tolower(tostring(column_ifexists('AppId',''))), App=tostring(coalesce(column_ifexists('AppDisplayName',''),column_ifexists('ServicePrincipalName',''))), AppOwner=tolower(tostring(column_ifexists('AppOwnerTenantId',''))), ResId=tolower(tostring(column_ifexists('ResourceIdentity',''))), ResName=tostring(column_ifexists('ResourceDisplayName','')), ResOwner=tolower(tostring(column_ifexists('ResourceOwnerTenantId','')))\n    | extend SignInType='Service principal'),\n    (AADManagedIdentitySignInLogs\n    | where TimeGenerated {TimeRange}\n    | summarize LastSeen=max(TimeGenerated), FirstSeen=min(TimeGenerated), SignIns=count(), Succeeded=countif(tostring(column_ifexists('ResultType','')) == '0') by Tenant=tostring(column_ifexists('AADTenantId','')), AppId=tolower(tostring(column_ifexists('AppId',''))), App=tostring(coalesce(column_ifexists('AppDisplayName',''),column_ifexists('ServicePrincipalName',''))), AppOwner=tolower(tostring(column_ifexists('AppOwnerTenantId',''))), ResId=tolower(tostring(column_ifexists('ResourceIdentity',''))), ResName=tostring(column_ifexists('ResourceDisplayName','')), ResOwner=tolower(tostring(column_ifexists('ResourceOwnerTenantId','')))\n    | extend SignInType='Managed identity'),\n    (MicrosoftServicePrincipalSignInLogs\n    | where TimeGenerated {TimeRange}\n    | summarize LastSeen=max(TimeGenerated), FirstSeen=min(TimeGenerated), SignIns=count(), Succeeded=countif(tostring(column_ifexists('ResultType','')) == '0') by Tenant=tostring(column_ifexists('AADTenantId','')), AppId=tolower(tostring(column_ifexists('AppId',''))), App=tostring(coalesce(column_ifexists('AppDisplayName',''),column_ifexists('ServicePrincipalName',''))), AppOwner=tolower(tostring(column_ifexists('AppOwnerTenantId',''))), ResId=tolower(tostring(column_ifexists('ResourceIdentity',''))), ResName=tostring(column_ifexists('ResourceDisplayName','')), ResOwner=tolower(tostring(column_ifexists('ResourceOwnerTenantId','')))\n    | extend SignInType='Microsoft service principal'));\nlet Activity = union\n    (SignInUsage | project Tenant, Id=AppId, AppName=App, OwnerTenant=AppOwner, Role='Client', SignInType, LastSeen, FirstSeen, SignIns, Succeeded),\n    (SignInUsage | project Tenant, Id=ResId, AppName=ResName, OwnerTenant=ResOwner, Role='Resource', SignInType, LastSeen, FirstSeen, SignIns, Succeeded)\n    | where isnotempty(Id);\nlet Apps = Activity\n    | summarize arg_max(LastSeen, SignInType, Role), FirstSeen=min(FirstSeen), SignIns=sum(SignIns), Succeeded=sum(Succeeded), SignInTypes=make_set(SignInType), AppName=take_anyif(AppName,isnotempty(AppName)), OwnerTenant=take_anyif(OwnerTenant,isnotempty(OwnerTenant)), Tenant=take_any(Tenant) by Id\n    | extend Owner=case(isempty(OwnerTenant),'Unknown',OwnerTenant == tolower(Tenant),'Own',OwnerTenant in ('f8cdef31-a31e-4b4a-93e4-5f571e91255a','72f988bf-86f1-41af-91ab-2d7cd011db47'),'Microsoft','Third-party')\n    | extend DaysIdle=max_of(tolong((now() - LastSeen) / 1d),tolong(0))\n    | extend Inactive=DaysIdle >= {Days}\n    | extend State=iff(Inactive,case(DaysIdle >= 365,'🔴 Inactive ≥ 1 year',DaysIdle >= 180,'🟠 Inactive 6-12 months','🟡 Inactive < 6 months'),'🟢 Active')\n    | extend AgeBucket=case(DaysIdle < 30,'< 30 days',DaysIdle < 90,'30-89 days',DaysIdle < 180,'90-179 days',DaysIdle < 365,'180-364 days','≥ 365 days')\n    | extend BucketOrder=case(DaysIdle < 30,1,DaysIdle < 90,2,DaysIdle < 180,3,DaysIdle < 365,4,5)\n    | where case('{OwnerFilter}' == 'All',true,'{OwnerFilter}' == 'Own and third-party',Owner != 'Microsoft','{OwnerFilter}' == 'Own',Owner == 'Own',Owner == '{OwnerFilter}');\nApps\n| where '{Show}' == 'All' or Inactive\n| order by DaysIdle desc, AppName asc\n| take 2000\n| project State, Application=coalesce(AppName,'(no name)'), AppId=Id, Owner, LastActivity=format_datetime(LastSeen,'yyyy-MM-dd HH:mm'), DaysIdle, LastSeenAs=strcat(Role,' · ',SignInType), SignInTypes=strcat_array(SignInTypes,', '), SignIns, Succeeded, FirstRecord=format_datetime(FirstSeen,'yyyy-MM-dd')",
+        "size": 0,
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "{Workspace}"
+        ],
+        "visualization": "table",
+        "noDataMessage": "ℹ️ No app goes over the threshold in the analyzed logs. Check the data coverage first: with not enough history this result does not prove every app is in use.",
+        "gridSettings": {
+          "filter": true,
+          "formatters": [
+            {
+              "columnMatch": "State",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "🟢",
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "🟡",
+                    "representation": "yellow",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "🟠",
+                    "representation": "orange",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "🔴",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "gray",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "24ch"
+              }
+            },
+            {
+              "columnMatch": "Application",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "34ch"
+              }
+            },
+            {
+              "columnMatch": "AppId",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "38ch"
+              }
+            },
+            {
+              "columnMatch": "DaysIdle",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": ">=",
+                    "thresholdValue": "365",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": ">=",
+                    "thresholdValue": "180",
+                    "representation": "orange",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": ">=",
+                    "thresholdValue": "90",
+                    "representation": "yellow",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "12ch"
+              }
+            },
+            {
+              "columnMatch": "LastSeenAs",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "34ch"
+              }
+            },
+            {
+              "columnMatch": "SignInTypes",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "50ch"
+              }
+            }
+          ],
+          "labelSettings": [
+            {
+              "columnId": "AppId",
+              "label": "AppId (client ID)"
+            },
+            {
+              "columnId": "Owner",
+              "label": "App owner"
+            },
+            {
+              "columnId": "LastActivity",
+              "label": "Last activity (UTC)"
+            },
+            {
+              "columnId": "DaysIdle",
+              "label": "Days idle"
+            },
+            {
+              "columnId": "LastSeenAs",
+              "label": "Last seen as"
+            },
+            {
+              "columnId": "SignInTypes",
+              "label": "Activity types (history)"
+            },
+            {
+              "columnId": "SignIns",
+              "label": "Sign-ins (history)"
+            },
+            {
+              "columnId": "FirstRecord",
+              "label": "First record"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 1,
+      "name": "notes",
+      "content": {
+        "json": "## How to read it\n- **No sign-ins doesn't always mean unused**: apps that authenticate with their own credentials (client credentials) only show up in `AADServicePrincipalSignInLogs`. If that category isn't exported, they look inactive even though they run every night. Check the coverage and, before deleting anything, disable the app and wait a full usage cycle.\n- **What counts as activity**: any sign-in where the app is the client (`AppId`) or the resource (`ResourceIdentity`), successful or failed. A failed attempt still means something is using it.\n- **Owner**: *Own* = registered in your tenant; *Microsoft* = Microsoft first-party apps; *Third-party* = everything else (multitenant). It comes from `AppOwnerTenantId` and `ResourceOwnerTenantId`.\n- **Apps that never signed in**: they don't show up, because the logs only know apps that had activity. To list them use **Entra > Usage & insights > Service principal sign-in activity (preview)** or Microsoft Graph `reports/servicePrincipalSignInActivities` (beta), which report each service principal's last activity beyond the log retention.\n- **History**: depends on the workspace retention and on when log export was turned on. Entra itself keeps sign-ins for 30 days (7 on Free).\n- **Limits**: current snapshot, times in UTC, up to 2000 rows (oldest first) and only what your account can see in the workspace."
+      }
+    }
+  ],
+  "isLocked": true,
+  "fallbackResourceIds": [
+    "Azure Active Directory"
+  ]
+}

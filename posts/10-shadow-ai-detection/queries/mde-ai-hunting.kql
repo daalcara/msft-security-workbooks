@@ -1,0 +1,761 @@
+// ============================================================================
+// Shadow AI on endpoints: Microsoft Defender for Endpoint (Advanced Hunting / Sentinel)
+// Part of "Shadow AI detection" (posts/10-shadow-ai-detection)
+//
+// Hunting queries, not tuned analytics rules. Thresholds, allowlists and time
+// windows are starting points: adjust them to your environment.
+// ============================================================================
+
+// ############################################################################
+// Network traffic to AI services  [DeviceNetworkEvents]
+// ############################################################################
+
+// ---- 01 | Connections to cloud AI APIs | Severity: Critical
+// Network traffic to the main AI provider endpoints (OpenAI, Anthropic, Mistral, Cohere,
+// HuggingFace, etc.). Shows which apps and users are consuming external AI services without
+// approval.
+
+DeviceNetworkEvents
+| where Timestamp > ago(30d)
+| where RemoteUrl has_any (
+    "api.openai.com", "api.anthropic.com",
+    "generativelanguage.googleapis.com", "api.mistral.ai",
+    "api.cohere.com", "huggingface.co", "ollama.ai",
+    "api.together.ai", "api.perplexity.ai", "openrouter.ai",
+    "api.groq.com", "api.deepseek.com", "api.replicate.com",
+    "api.fireworks.ai", "api.anyscale.com"
+)
+| summarize
+    Connections     = count(),
+    Devices         = dcount(DeviceName),
+    Users           = make_set(InitiatingProcessAccountName, 10),
+    LastSeen        = max(Timestamp),
+    FirstSeen       = min(Timestamp)
+    by RemoteUrl, InitiatingProcessFileName
+| sort by Connections desc
+
+// ---- 02 | Data exfiltration through AI prompts | Severity: Critical
+// Devices sending unusually high volumes of connections to AI APIs. Could mean a user or an
+// automated process is pushing sensitive data (source code, documents, databases) into
+// prompts.
+
+// High volume of connections to AI APIs (possible exfiltration)
+DeviceNetworkEvents
+| where Timestamp > ago(7d)
+| where RemoteUrl has_any (
+    "api.openai.com", "api.anthropic.com", "api.cohere.com",
+    "generativelanguage.googleapis.com", "api.mistral.ai",
+    "openrouter.ai", "api.groq.com", "api.deepseek.com"
+)
+| where ActionType == "ConnectionSuccess"
+| summarize
+    TotalConnections = count(),
+    DevicesAffected  = dcount(DeviceName),
+    UniqueUsers      = dcount(InitiatingProcessAccountName)
+    by DeviceName, InitiatingProcessFileName,
+       InitiatingProcessAccountName, RemoteUrl, bin(Timestamp, 1h)
+| where TotalConnections > 20
+| sort by TotalConnections desc
+
+// ---- 03 | Local AI exposed on the internal network | Severity: Critical
+// Devices running local AI servers (Ollama, LM Studio, llama.cpp) listening on their default
+// ports. If they're reachable from the network, anyone inside can use the model with no
+// authentication.
+
+// Default ports of local LLM servers:
+// Ollama: 11434 | LM Studio: 1234 | llama.cpp: 8080 | Open WebUI: 3000
+DeviceNetworkEvents
+| where Timestamp > ago(30d)
+| where ActionType in ("InboundConnectionAccepted", "ListeningConnectionCreated")
+| where LocalPort in (11434, 1234, 8080, 3000, 8000, 5000)
+| where InitiatingProcessFileName has_any (
+    "ollama", "lmstudio", "llama", "llamafile",
+    "koboldcpp", "python", "uvicorn", "fastapi"
+)
+| project Timestamp, DeviceName, LocalPort,
+          RemoteIP, RemoteIPType,
+          InitiatingProcessFileName,
+          InitiatingProcessCommandLine,
+          InitiatingProcessAccountName
+| sort by Timestamp desc
+
+// ---- 04 | Bulk AI model downloads | Severity: High
+// Language model downloads from public repositories. LLMs weigh 4 to 70 GB, so they eat
+// corporate bandwidth and disk.
+
+DeviceNetworkEvents
+| where Timestamp > ago(30d)
+| where RemoteUrl has_any (
+    "huggingface.co", "cdn-lfs.huggingface.co",
+    "registry.ollama.ai", "ollama.com",
+    "civitai.com", "models.githubusercontent.com",
+    "lfs.githubusercontent.com"
+)
+| summarize
+    Connections  = count(),
+    LastSeen     = max(Timestamp),
+    ProcessList  = make_set(InitiatingProcessFileName, 5)
+    by DeviceName, RemoteUrl, InitiatingProcessAccountName
+| sort by Connections desc
+
+// ---- 05 | Automated script (SYSTEM) talking to external AI | Severity: Critical
+// PowerShell scripts running as SYSTEM (for example from Task Scheduler) that connect to AI
+// services. High-risk pattern: automated data exfiltration or AI used as a C2 channel.
+
+// SYSTEM processes connecting to AI services
+let aiDomains = dynamic([
+    "openai.com", "anthropic.com", "cohere.com", "claude.ai",
+    "perplexity.ai", "mistral.ai", "groq.com", "deepseek.com",
+    "huggingface.co", "together.ai", "replicate.com"
+]);
+DeviceNetworkEvents
+| where Timestamp > ago(30d)
+| where InitiatingProcessAccountName in~ ("system", "network service", "local service")
+      or InitiatingProcessAccountName == ""
+| where RemoteUrl has_any (aiDomains)
+| join kind=leftouter (
+    DeviceProcessEvents
+    | where Timestamp > ago(30d)
+    | where AccountName in~ ("system", "")
+    | project DeviceName, ProcessTimestamp=Timestamp,
+              FileName, ProcessCommandLine,
+              InitiatingProcessFileName=InitiatingProcessParentFileName
+) on DeviceName
+| project Timestamp, DeviceName,
+          RemoteUrl, RemoteIP,
+          InitiatingProcessFileName,
+          InitiatingProcessCommandLine,
+          InitiatingProcessAccountName
+| sort by Timestamp desc
+
+
+// ############################################################################
+// AI tool processes and execution  [DeviceProcessEvents]
+// ############################################################################
+
+// ---- 06 | Local AI tools running (shadow AI) | Severity: Critical
+// Local AI binaries such as Ollama, llama.cpp, Whisper or KoboldCPP that run LLMs directly on
+// the device, bypassing corporate controls.
+
+DeviceProcessEvents
+| where Timestamp > ago(30d)
+| where FileName has_any (
+    "ollama", "llama-server", "llama-cpp", "llamafile",
+    "koboldcpp", "whisper", "stable-diffusion",
+    "text-generation-webui", "oobabooga",
+    "lmstudio", "jan.exe", "gpt4all",
+    "localai", "tgi", "vllm"
+)
+| summarize
+    Executions  = count(),
+    FirstSeen   = min(Timestamp),
+    LastSeen    = max(Timestamp),
+    CmdLines    = make_set(ProcessCommandLine, 5)
+    by DeviceName, FileName, AccountName
+| sort by Executions desc
+
+// ---- 07 | Python scripts using AI frameworks | Severity: High
+// Python runs whose arguments reference AI frameworks like Transformers, LangChain, AutoGen or
+// CrewAI. Could be unapproved agent development or corporate data being fed to LLMs.
+
+DeviceProcessEvents
+| where Timestamp > ago(30d)
+| where FileName in~ ("python.exe", "python3.exe", "python3", "python")
+| where ProcessCommandLine has_any (
+    "transformers", "langchain", "openai",
+    "anthropic", "llamaindex", "llama_index",
+    "autogen", "crewai", "agentgpt",
+    "instructor", "guidance", "dspy"
+)
+| project Timestamp, DeviceName, AccountName,
+          ProcessCommandLine, FolderPath,
+          InitiatingProcessFileName
+| sort by Timestamp desc
+
+// ---- 08 | AI libraries installed with pip | Severity: High
+// Installs of AI-related Python packages. Usually the first sign that someone is building AI
+// capabilities on their machine.
+
+DeviceProcessEvents
+| where Timestamp > ago(30d)
+| where FileName in~ ("pip.exe", "pip3.exe", "pip3", "pip")
+       or ProcessCommandLine has "pip install"
+       or ProcessCommandLine has "pip3 install"
+| where ProcessCommandLine has_any (
+    "openai", "anthropic", "transformers",
+    "torch", "tensorflow", "langchain",
+    "llamaindex", "autogen", "instructor",
+    "ollama", "litellm", "crewai", "dspy"
+)
+| project Timestamp, DeviceName, AccountName, ProcessCommandLine
+| sort by Timestamp desc
+
+// ---- 09 | AI provider CLIs in use | Severity: High
+// Direct execution of AI CLIs like claude.exe, codex.exe and friends. These tools can read
+// local files and send them to external APIs.
+
+DeviceProcessEvents
+| where Timestamp > ago(30d)
+| where FileName in~ (
+    "claude.exe", "codex.exe", "openai.exe",
+    "gemini.exe", "copilot.exe", "aider.exe",
+    "sgpt.exe", "shell_gpt.exe"
+)
+| project Timestamp, DeviceName, AccountName,
+          FileName, ProcessCommandLine,
+          InitiatingProcessFileName,
+          InitiatingProcessCommandLine,
+          FolderPath
+| sort by Timestamp desc
+
+// ---- 10 | Autonomous AI agents running | Severity: Medium
+// Autonomous agent frameworks like AutoGPT or BabyAGI. They can act on the machine on their
+// own: files, web and code execution.
+
+DeviceProcessEvents
+| where Timestamp > ago(30d)
+| where ProcessCommandLine has_any (
+    "autogpt", "auto-gpt", "babyagi", "agentgpt",
+    "superagi", "agentops", "openagents",
+    "agent zero", "agentzero"
+)
+   or (FileName in~ ("python.exe", "python3.exe")
+       and ProcessCommandLine has_any ("agent", "--goal", "--task")
+       and ProcessCommandLine has_any ("openai", "anthropic", "llm")
+   )
+| project Timestamp, DeviceName, AccountName, ProcessCommandLine
+| sort by Timestamp desc
+
+// ---- 11 | AI in Docker containers | Severity: High
+// AI-related Docker images being run. Containers dodge installed-software controls and are
+// hard to spot with standard inventory.
+
+DeviceProcessEvents
+| where Timestamp > ago(30d)
+| where FileName in~ ("docker.exe", "docker", "podman.exe")
+| where ProcessCommandLine has_any (
+    "ollama", "localai", "open-webui",
+    "text-generation-webui", "llama",
+    "whisper", "stable-diffusion",
+    "vllm", "tgi", "triton"
+)
+| project Timestamp, DeviceName, AccountName,
+          ProcessCommandLine
+| sort by Timestamp desc
+
+// ---- 12 | Frequent AI extension updates in VS Code | Severity: Medium
+// AI extensions in VS Code being verified and updated all the time. An extension that updates
+// daily means active, ongoing use of AI tooling in the dev environment.
+
+DeviceProcessEvents
+| where Timestamp > ago(30d)
+| where FileName == "vsce-sign.exe"
+| where ProcessCommandLine has_any (
+    "anthropic", "openai", "claude", "chatgpt",
+    "codeium", "tabnine", "continue", "cline",
+    "copilot", "cursor"
+)
+| extend ExtensionName = extract(@"CachedExtensionVSIXs\\([^\\]+)", 1, ProcessCommandLine)
+| summarize
+    UpdateCount = count(),
+    FirstUpdate = min(Timestamp),
+    LastUpdate  = max(Timestamp),
+    Versions    = make_set(ExtensionName, 15)
+    by DeviceName, AccountName
+| sort by UpdateCount desc
+
+
+// ############################################################################
+// Files: models, credentials and data  [DeviceFileEvents]
+// ############################################################################
+
+// ---- 13 | LLM model files on disk | Severity: Critical
+// Files with LLM model extensions (.gguf, .safetensors, .ggml). One model can take 4 to 70 GB,
+// which is also a resource and storage problem.
+
+DeviceFileEvents
+| where Timestamp > ago(30d)
+| where ActionType in ("FileCreated", "FileModified")
+| where FileName endswith ".gguf"
+       or FileName endswith ".safetensors"
+       or FileName endswith ".ggml"
+       or (FileName endswith ".bin" and FileSize > 100000000)   // > 100 MB
+       or (FileName endswith ".onnx" and FileSize > 10000000)   // > 10 MB
+       or (FileName endswith ".pt" and FileSize > 100000000)
+| project Timestamp, DeviceName,
+          FileName, FolderPath,
+          FileSizeGB = round(toreal(FileSize)/1073741824, 2),
+          InitiatingProcessFileName,
+          InitiatingProcessAccountName
+| sort by FileSizeGB desc
+
+// ---- 14 | AI API keys in config files | Severity: Critical
+// .env or config files that probably hold AI service API keys. Keys on disk can be stolen and
+// used to call AI services on the company's dime.
+
+DeviceFileEvents
+| where Timestamp > ago(30d)
+| where ActionType in ("FileCreated", "FileModified")
+| where FileName in~ (".env", ".env.local", ".env.development",
+                      ".env.production", "config.py", "secrets.py",
+                      "credentials.json", "config.json", "settings.py")
+| where FolderPath has_any (
+    "openai", "anthropic", "claude", "gpt",
+    "llm", "ai", "langchain", "ollama"
+)
+   or InitiatingProcessFileName has_any (
+    "python", "node", "pip", "npm"
+)
+| project Timestamp, DeviceName, FileName, FolderPath,
+          InitiatingProcessFileName, InitiatingProcessAccountName
+| sort by Timestamp desc
+
+// ---- 15 | Corporate data read by AI processes | Severity: Critical
+// Sensitive corporate documents (Excel, PDF, Word, databases) accessed by AI processes. The
+// user may be feeding confidential data to unapproved AI tools.
+
+DeviceFileEvents
+| where Timestamp > ago(30d)
+| where ActionType == "FileRead"
+| where FileName endswith_any (
+    ".xlsx", ".xls", ".csv", ".pdf",
+    ".docx", ".doc", ".pptx", ".txt",
+    ".sql", ".db", ".json", ".xml"
+)
+| where InitiatingProcessFileName has_any (
+    "claude", "codex", "openai", "ollama",
+    "python", "node", "llama"
+)
+| summarize
+    FilesRead = count(),
+    FileList  = make_set(FileName, 20),
+    Paths     = make_set(FolderPath, 10)
+    by DeviceName, InitiatingProcessFileName,
+       InitiatingProcessAccountName, bin(Timestamp, 1h)
+| where FilesRead > 5
+| sort by FilesRead desc
+
+// ---- 16 | HuggingFace cache: downloaded models | Severity: Medium
+// Typical HuggingFace model files being created (config.json + tokenizer.json), which confirms
+// a full model was downloaded to the device.
+
+DeviceFileEvents
+| where Timestamp > ago(30d)
+| where ActionType == "FileCreated"
+| where FileName in~ ("config.json", "tokenizer.json",
+                      "tokenizer_config.json", "vocab.json",
+                      "special_tokens_map.json", "merges.txt")
+| where FolderPath has_any (
+    ".cache/huggingface", "huggingface/hub",
+    "AppData\\huggingface", ".ollama\\models",
+    "lmstudio\\models", "GPT4All\\models"
+)
+| summarize
+    ModelFiles = count(),
+    LastSeen   = max(Timestamp),
+    Paths      = make_set(FolderPath, 5)
+    by DeviceName, InitiatingProcessAccountName
+| sort by ModelFiles desc
+
+// ---- 17 | Saved AI logs and conversations | Severity: Medium
+// Conversation history files written by AI apps. These logs can contain sensitive data shared
+// with the model and are a privacy risk.
+
+DeviceFileEvents
+| where Timestamp > ago(30d)
+| where ActionType in ("FileCreated", "FileModified")
+| where FolderPath has_any (
+    "AppData\\Roaming\\Claude",
+    "AppData\\Roaming\\ChatGPT",
+    "AppData\\Local\\ChatGPT",
+    ".claude", ".openai", "ollama\\history",
+    "lmstudio\\conversations"
+)
+| where FileName endswith ".json"
+       or FileName endswith ".db"
+       or FileName endswith ".sqlite"
+| project Timestamp, DeviceName, FileName,
+          FolderPath, InitiatingProcessFileName,
+          InitiatingProcessAccountName
+| sort by Timestamp desc
+
+// ---- 18 | AI-powered IDEs reading the workspace | Severity: Medium
+// AI IDEs (Cursor, Windsurf, Codeium) reading files in corporate workspaces. They send code
+// context to external APIs to generate suggestions.
+
+DeviceFileEvents
+| where Timestamp > ago(30d)
+| where InitiatingProcessFileName has_any (
+    "cursor.exe", "windsurf.exe", "codeium.exe",
+    "zed.exe", "void.exe"
+)
+| where ActionType == "FileRead"
+| where FileName endswith_any (
+    ".py", ".js", ".ts", ".cs", ".java",
+    ".go", ".rs", ".cpp", ".c", ".h",
+    ".sql", ".tf", ".bicep", ".yaml", ".json"
+)
+| summarize
+    FilesRead    = count(),
+    UniqueFiles  = dcount(FileName),
+    Extensions   = make_set(tostring(split(FileName, ".")[-1]), 10)
+    by DeviceName, InitiatingProcessFileName,
+       InitiatingProcessAccountName, bin(Timestamp, 1d)
+| sort by FilesRead desc
+
+
+// ############################################################################
+// AI libraries and runtimes loaded  [DeviceImageLoadEvents]
+// ############################################################################
+
+// ---- 19 | AI runtimes (ONNX, PyTorch, TensorFlow) in use | Severity: High
+// AI inference libraries loaded into running processes. Those DLLs confirm a process is
+// running AI models, even if it has a boring name like python.exe.
+
+DeviceImageLoadEvents
+| where Timestamp > ago(30d)
+| where FileName has_any (
+    "onnxruntime", "torch_cpu", "libtorch",
+    "tensorflow", "caffe2_nvrtc", "c10.dll",
+    "torch_cuda", "ort_extensions"
+)
+| summarize
+    LoadCount  = count(),
+    Processes  = make_set(InitiatingProcessFileName, 10),
+    LastSeen   = max(Timestamp)
+    by DeviceName, FileName, InitiatingProcessAccountName
+| sort by LoadCount desc
+
+// ---- 20 | CUDA GPU use by non-standard processes | Severity: High
+// NVIDIA CUDA libraries loaded by processes that have nothing to do with graphics. Strong sign
+// of GPU-accelerated LLMs, which means bigger models.
+
+DeviceImageLoadEvents
+| where Timestamp > ago(30d)
+| where FileName has_any (
+    "cublas64", "cudnn64", "nvcuda.dll",
+    "nvrtc64", "cusolver64", "curand64",
+    "cufft64", "cusparse64"
+)
+// Exclude legit gaming/rendering processes
+| where not (InitiatingProcessFileName has_any (
+    "game", "unity", "unreal", "blender",
+    "resolve", "premiere", "photoshop", "maya"
+))
+| summarize
+    LoadCount  = count(),
+    Processes  = make_set(InitiatingProcessFileName, 10),
+    LastSeen   = max(Timestamp)
+    by DeviceName, FileName, InitiatingProcessAccountName
+| sort by LoadCount desc
+
+// ---- 21 | llama.cpp native libraries and bindings | Severity: Medium
+// llama.cpp native libraries (llama.dll, ggml.dll) used by lots of LLM frontends. Means
+// quantized GGUF models are running locally.
+
+DeviceImageLoadEvents
+| where Timestamp > ago(30d)
+| where FileName has_any (
+    "llama.dll", "ggml.dll", "llava.dll",
+    "llama_cpp", "whisper.dll",
+    "stable_diffusion.dll", "trtllm"
+)
+| project Timestamp, DeviceName, FileName,
+          FolderPath, InitiatingProcessFileName,
+          InitiatingProcessAccountName
+| sort by Timestamp desc
+
+
+// ############################################################################
+// Windows registry: AI installs and config  [DeviceRegistryEvents]
+// ############################################################################
+
+// ---- 22 | Desktop AI app installs | Severity: Medium
+// AI desktop apps (ChatGPT Desktop, Claude Desktop, Cursor IDE) installed, based on the
+// installed-software registry keys. Complements the TVM inventory for apps it doesn't list.
+
+DeviceRegistryEvents
+| where Timestamp > ago(30d)
+| where ActionType in ("RegistryKeyCreated", "RegistryValueSet")
+| where RegistryKey has_any (
+    "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
+    "SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall"
+)
+| where RegistryValueData has_any (
+    "ChatGPT", "Claude", "Ollama", "Cursor",
+    "LM Studio", "GPT4All", "Jan AI",
+    "Windsurf", "Codeium", "Perplexity"
+)
+| project Timestamp, DeviceName,
+          RegistryKey, RegistryValueName,
+          RegistryValueData, InitiatingProcessAccountName
+| sort by Timestamp desc
+
+// ---- 23 | AI API keys stored in environment variables | Severity: Critical
+// AI API keys saved as system or user environment variables in the registry. Any process
+// running as the user can read them.
+
+DeviceRegistryEvents
+| where Timestamp > ago(30d)
+| where ActionType == "RegistryValueSet"
+| where RegistryKey has "Environment"
+| where RegistryValueName has_any (
+    "OPENAI_API_KEY", "ANTHROPIC_API_KEY",
+    "COHERE_API_KEY", "MISTRAL_API_KEY",
+    "GROQ_API_KEY", "HUGGINGFACE_TOKEN",
+    "TOGETHER_API_KEY", "REPLICATE_API_TOKEN",
+    "DEEPSEEK_API_KEY", "GOOGLE_API_KEY"
+)
+| project Timestamp, DeviceName,
+          RegistryKey, RegistryValueName,
+          InitiatingProcessFileName, InitiatingProcessAccountName
+| sort by Timestamp desc
+
+// ---- 24 | AI tools set to auto-start | Severity: High
+// AI tools registered in Windows autorun keys. If an AI process starts with the system, the
+// use is persistent and planned, and probably never went through IT approval.
+
+DeviceRegistryEvents
+| where Timestamp > ago(30d)
+| where ActionType == "RegistryValueSet"
+| where RegistryKey has_any (
+    "CurrentVersion\\Run",
+    "CurrentVersion\\RunOnce",
+    "CurrentVersion\\RunServices"
+)
+| where RegistryValueData has_any (
+    "ollama", "lmstudio", "jan.exe", "gpt4all",
+    "localai", "openwebui", "claude", "codex",
+    "cursor.exe", "windsurf"
+)
+| project Timestamp, DeviceName,
+          RegistryKey, RegistryValueName,
+          RegistryValueData, InitiatingProcessAccountName
+| sort by Timestamp desc
+
+
+// ############################################################################
+// AI browser extensions  [DeviceTvmBrowserExtensions]
+// ############################################################################
+
+// ---- 25 | AI browser extensions installed | Severity: High
+// Inventory of AI-related browser extensions. Extensions can see every page you visit, forms
+// and potentially session cookies. Use it to find extensions your org never approved.
+
+DeviceTvmBrowserExtensions
+| where ExtensionName has_any (
+    "ChatGPT", "Claude", "Copilot", "Grammarly",
+    "Perplexity", "Monica", "Merlin", "Sider",
+    "Harpa", "MaxAI", "Superpower", "WebChatGPT",
+    "AIPRM", "Compose AI", "Otter", "Wordtune",
+    "Jasper", "Codeium", "Tabnine", "Wiseone",
+    "Glasp", "Noty", "tl;dv"
+)
+   or ExtensionDescription has_any (
+    "ChatGPT", "AI assistant", "artificial intelligence",
+    "GPT-4", "language model", "LLM"
+)
+| extend RiskColor = case(
+    ExtensionRisk == "Critical", "🔴",
+    ExtensionRisk == "High",     "🟠",
+    ExtensionRisk == "Medium",   "🟡",
+    "🟢"
+)
+| project DeviceId, BrowserName, ExtensionName,
+          ExtensionVersion, ExtensionVendor,
+          RiskLabel = strcat(RiskColor, " ", ExtensionRisk),
+          IsActivated, InstallationTime
+| sort by InstallationTime desc
+
+// ---- 26 | Active High or Critical risk extensions | Severity: High
+// Every active browser extension flagged as High or Critical risk. That level usually means
+// the extension asks to read all content on all sites.
+
+DeviceTvmBrowserExtensions
+| where ExtensionRisk in ("Critical", "High")
+| where IsActivated == true
+| where ExtensionDescription has_any (
+    "AI", "ChatGPT", "assistant", "GPT",
+    "artificial intelligence", "write", "grammar",
+    "summarize", "translate", "code"
+)
+| summarize
+    Devices = dcount(DeviceId)
+    by ExtensionName, BrowserName,
+       ExtensionVersion, ExtensionRisk, ExtensionVendor
+| sort by Devices desc
+
+
+// ############################################################################
+// Installed AI software inventory  [DeviceTvmSoftwareInventory]
+// ############################################################################
+
+// ---- 27 | Full inventory of installed local AI apps | Severity: High
+// Inventory of every local AI app across the device fleet. The starting point to understand
+// how big your shadow AI problem is.
+
+DeviceTvmSoftwareInventory
+| where SoftwareName has_any (
+    "ollama", "lm-studio", "gpt4all", "anythingllm",
+    "jan", "localai", "koboldcpp", "text-generation-webui",
+    "open-webui", "chatgpt", "claude", "cursor",
+    "windsurf", "codeium", "continue", "copilot",
+    "perplexity", "jasper", "grammarly", "notion"
+)
+| summarize
+    Devices    = dcount(DeviceName),
+    DeviceList = make_set(DeviceName, 30)
+    by SoftwareName, SoftwareVersion, SoftwareVendor
+| extend IsManaged = case(
+    SoftwareName has "copilot" and SoftwareVendor has "microsoft", "✅ Gestionado",
+    "⚠️ Unmanaged"
+)
+| sort by Devices desc
+
+// ---- 28 | ML/AI frameworks (PyTorch, TensorFlow) installed | Severity: Medium
+// Machine learning frameworks in the software inventory. PyTorch or TensorFlow means model
+// training or inference capabilities.
+
+DeviceTvmSoftwareInventory
+| where SoftwareName has_any (
+    "torch", "pytorch", "tensorflow", "keras",
+    "jax", "paddlepaddle", "mxnet", "caffe",
+    "scikit-learn", "xgboost", "lightgbm",
+    "transformers", "diffusers", "accelerate",
+    "sentence-transformers", "openai", "anthropic",
+    "langchain", "llamaindex", "chromadb", "faiss"
+)
+| summarize
+    Devices = dcount(DeviceName),
+    DeviceList = make_set(DeviceName, 20)
+    by SoftwareName, SoftwareVersion, SoftwareVendor
+| sort by Devices desc
+
+// ---- 29 | IDEs with a built-in AI code assistant | Severity: Medium
+// IDEs with built-in code AI (Cursor, Windsurf) or a popular AI extension (GitHub Copilot).
+// They send code snippets to external APIs for suggestions.
+
+DeviceTvmSoftwareInventory
+| where SoftwareName has_any (
+    "cursor", "windsurf", "void",
+    "copilot_cli", "copilot-cli",
+    "codeium", "tabnine", "continue",
+    "zed", "aide"
+)
+| project DeviceName, SoftwareName, SoftwareVersion,
+          SoftwareVendor, EndOfSupportStatus
+| sort by SoftwareName, DeviceName
+
+
+// ############################################################################
+// Devices, users and context  [DeviceInfo · DeviceLogonEvents · DeviceNetworkInfo]
+// ############################################################################
+
+// ---- 30 | AI risk profile per device (consolidated view) | Severity: Medium
+// Risk profile per device that combines installed software and network connections to AI.
+// Helps you decide which machines to look at first.
+
+// Consolidated view: installed software x network traffic to AI
+let aiSoftware = DeviceTvmSoftwareInventory
+    | where SoftwareName has_any (
+        "ollama", "cursor", "claude", "chatgpt",
+        "lm-studio", "gpt4all", "copilot", "codeium"
+      )
+    | summarize SoftwareCount = dcount(SoftwareName),
+                Software = make_set(SoftwareName, 10)
+      by DeviceName;
+let aiNetwork = DeviceNetworkEvents
+    | where Timestamp > ago(30d)
+    | where RemoteUrl has_any (
+        "openai.com", "anthropic.com", "cohere.com",
+        "mistral.ai", "ollama.ai", "huggingface.co"
+      )
+    | summarize NetConnections = count(),
+                AIServices = dcount(RemoteUrl)
+      by DeviceName;
+DeviceInfo
+| summarize arg_max(Timestamp, *) by DeviceName
+| join kind=leftouter aiSoftware on DeviceName
+| join kind=leftouter aiNetwork on DeviceName
+| where isnotempty(SoftwareCount) or isnotempty(NetConnections)
+| project DeviceName, OSPlatform, JoinType,
+          SoftwareCount = coalesce(SoftwareCount, 0),
+          Software,
+          NetConnections = coalesce(NetConnections, 0),
+          AIServices = coalesce(AIServices, 0)
+| extend RiskScore = SoftwareCount * 10 + NetConnections + AIServices * 5
+| sort by RiskScore desc
+
+// ---- 31 | AI usage by device group | Severity: Medium
+// Which device groups (MachineGroup) concentrate the most AI usage. Tells you whether shadow
+// AI lives in tech teams, execs or somewhere else.
+
+let aiDevices = DeviceNetworkEvents
+    | where Timestamp > ago(30d)
+    | where RemoteUrl has_any (
+        "openai.com", "anthropic.com", "cohere.com",
+        "mistral.ai", "ollama", "huggingface.co",
+        "perplexity.ai", "groq.com", "deepseek.com"
+      )
+    | distinct DeviceId;
+DeviceInfo
+| summarize arg_max(Timestamp, *) by DeviceId
+| where DeviceId in (aiDevices)
+| summarize
+    Devices = dcount(DeviceId),
+    DeviceList = make_set(DeviceName, 20)
+    by MachineGroup, OSPlatform
+| sort by Devices desc
+
+// ---- 32 | AI usage outside business hours | Severity: High
+// AI activity at night. Automated off-hours AI use can be exfiltration scripts or unattended
+// processes chewing through corporate data.
+
+// Off-hours AI activity (before 07:00 or after 20:00, UTC)
+DeviceNetworkEvents
+| where Timestamp > ago(30d)
+| where RemoteUrl has_any (
+    "api.openai.com", "api.anthropic.com",
+    "api.cohere.com", "api.mistral.ai",
+    "ollama", "huggingface.co"
+)
+| extend Hour = hourofday(Timestamp)
+| where Hour < 7 or Hour > 20  // Outside business hours (UTC)
+| summarize
+    OffHoursConnections = count(),
+    HoursActive = dcount(Hour),
+    Services = make_set(RemoteUrl, 5)
+    by DeviceName, InitiatingProcessAccountName,
+       InitiatingProcessFileName, bin(Timestamp, 1d)
+| sort by OffHoursConnections desc
+
+// ---- 33 | Top users by number of different AI tools | Severity: Medium
+// Users who touch the most distinct AI services and tools. Great for prioritizing governance
+// conversations and spotting where an approved AI tool is needed.
+
+let networkAI = DeviceNetworkEvents
+    | where Timestamp > ago(30d)
+    | where RemoteUrl has_any (
+        "openai.com", "anthropic.com", "cohere.com",
+        "mistral.ai", "ollama", "huggingface.co",
+        "perplexity.ai", "groq.com", "deepseek.com",
+        "together.ai", "openrouter.ai"
+      )
+    | project DeviceName, User=InitiatingProcessAccountName,
+              Signal = RemoteUrl;
+let processAI = DeviceProcessEvents
+    | where Timestamp > ago(30d)
+    | where FileName has_any (
+        "ollama", "claude", "codex", "cursor",
+        "lmstudio", "gpt4all"
+      )
+    | project DeviceName, User=AccountName,
+              Signal = FileName;
+union networkAI, processAI
+| where isnotempty(User) and User !in~ ("system", "")
+| summarize
+    UniqueSignals = dcount(Signal),
+    Signals       = make_set(Signal, 20)
+    by User, DeviceName
+| sort by UniqueSignals desc
+| take 20

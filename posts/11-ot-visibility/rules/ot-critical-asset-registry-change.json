@@ -1,0 +1,106 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "workspace": {
+      "type": "String",
+      "metadata": {
+        "description": "Name of the Log Analytics workspace where Microsoft Sentinel is enabled"
+      }
+    },
+    "ruleId": {
+      "type": "String",
+      "defaultValue": "[newGuid()]",
+      "metadata": {
+        "description": "Analytics rule ID (GUID). Leave the default to create a new rule; reuse the same value to update it."
+      }
+    }
+  },
+  "resources": [
+    {
+      "id": "[concat(resourceId('Microsoft.OperationalInsights/workspaces/providers', parameters('workspace'), 'Microsoft.SecurityInsights'),'/alertRules/', parameters('ruleId'))]",
+      "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/', parameters('ruleId'))]",
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "kind": "Scheduled",
+      "apiVersion": "2022-12-01-preview",
+      "properties": {
+        "displayName": "OT - Critical asset change (registry / persistence)",
+        "description": "Detects writes or key creations in sensitive registry locations on OT or Windows assets: service paths, autostart (Run/RunOnce), Winlogon, security providers, and OT keywords (PLC, SCADA, HMI, OPC, Modbus, DNP3, ICS, PROFINET). Excludes system accounts. Tune the paths and keywords to your critical asset inventory.",
+        "severity": "High",
+        "enabled": true,
+        "query": "let SensitivePaths = dynamic([\n    '\\\\CurrentControlSet\\\\Services',\n    '\\\\Winlogon',\n    '\\\\SecurityProviders',\n    '\\\\CurrentVersion\\\\Run',\n    'RunOnce',\n    'PLC', 'SCADA', 'HMI', 'OPC', 'Modbus', 'DNP3', 'ICS', 'PROFINET'\n]);\nlet SystemAccounts = dynamic(['system','ntauthority','local service','network service','localservice','networkservice']);\nDeviceRegistryEvents\n| where TimeGenerated > ago(1h)\n| where RegistryKey has_any (SensitivePaths)\n| where ActionType in ('RegistryValueSet','RegistryKeyCreated')\n| where tolower(InitiatingProcessAccountName) !in (SystemAccounts)\n| project\n    TimeGenerated,\n    ['Device']        = DeviceName,\n    ['RegistryKey']   = RegistryKey,\n    ['ValueName']     = RegistryValueName,\n    ['ValueData']     = RegistryValueData,\n    ['Action']        = ActionType,\n    ['ActorAccount']  = InitiatingProcessAccountName",
+        "queryFrequency": "PT1H",
+        "queryPeriod": "PT1H",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT1H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "Persistence",
+          "DefenseEvasion",
+          "PrivilegeEscalation"
+        ],
+        "techniques": [
+          "T0839",
+          "T1547",
+          "T1112"
+        ],
+        "alertRuleTemplateName": null,
+        "incidentConfiguration": {
+          "createIncident": true,
+          "groupingConfiguration": {
+            "enabled": true,
+            "reopenClosedIncident": false,
+            "lookbackDuration": "PT1H",
+            "matchingMethod": "Selected",
+            "groupByEntities": [
+              "Host"
+            ],
+            "groupByAlertDetails": [],
+            "groupByCustomDetails": []
+          }
+        },
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        },
+        "entityMappings": [
+          {
+            "entityType": "Host",
+            "fieldMappings": [
+              {
+                "identifier": "FullName",
+                "columnName": "Device"
+              }
+            ]
+          },
+          {
+            "entityType": "Account",
+            "fieldMappings": [
+              {
+                "identifier": "Name",
+                "columnName": "ActorAccount"
+              }
+            ]
+          },
+          {
+            "entityType": "RegistryKey",
+            "fieldMappings": [
+              {
+                "identifier": "Key",
+                "columnName": "RegistryKey"
+              }
+            ]
+          }
+        ],
+        "customDetails": {
+          "Action": "Action",
+          "ValueName": "ValueName"
+        },
+        "alertDetailsOverride": {
+          "alertDisplayNameFormat": "OT critical asset change on {{Device}}: {{RegistryKey}} by {{ActorAccount}}",
+          "alertDescriptionFormat": "{{ActorAccount}} performed {{Action}} on registry key {{RegistryKey}} (value: {{ValueName}}) on device {{Device}}."
+        }
+      }
+    }
+  ]
+}

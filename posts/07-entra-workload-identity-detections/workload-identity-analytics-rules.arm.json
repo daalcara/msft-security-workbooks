@@ -1,0 +1,293 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "workspaceName": {
+      "type": "string",
+      "metadata": {
+        "description": "Name of the Log Analytics workspace with Microsoft Sentinel enabled"
+      }
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "apiVersion": "2022-11-01-preview",
+      "name": "[concat(parameters('workspaceName'), '/Microsoft.SecurityInsights/', 'ad1caf32-e67d-5014-9d4e-2539fcaedd30')]",
+      "kind": "Scheduled",
+      "properties": {
+        "displayName": "Workload ID - High-privilege application permission granted to a service principal",
+        "description": "Detects application permissions with write or full-control capability being granted to a service principal\n(for example Directory.ReadWrite.All, RoleManagement.ReadWrite.Directory, Application.ReadWrite.All\nor any *.ReadWrite.All / *.FullControl.All permission).\nThese permissions allow privilege escalation with no user in the loop. Validate that the grant is needed\nand who made it.",
+        "severity": "High",
+        "enabled": true,
+        "query": "let criticalPermissions = dynamic([\n  \"Directory.ReadWrite.All\", \"RoleManagement.ReadWrite.Directory\", \"Application.ReadWrite.All\",\n  \"AppRoleAssignment.ReadWrite.All\", \"User.ReadWrite.All\", \"Group.ReadWrite.All\", \"Mail.ReadWrite\",\n  \"Files.ReadWrite.All\", \"Sites.FullControl.All\", \"Policy.ReadWrite.ConditionalAccess\"]);\nAuditLogs\n| where OperationName == \"Add app role assignment to service principal\" and Result == \"success\"\n| extend ActorUPN=tostring(InitiatedBy.user.userPrincipalName),\n         ActorApp=tostring(InitiatedBy.app.displayName),\n         ActorIp=coalesce(tostring(InitiatedBy.user.ipAddress), tostring(InitiatedBy.app.ipAddress))\n| mv-expand T=TargetResources\n| where tostring(T.type) == \"ServicePrincipal\"\n| mv-expand P=T.modifiedProperties\n| extend Prop=tostring(P.displayName), Val=trim('\"', tostring(P.newValue))\n| where Prop in (\"AppRole.Value\", \"ServicePrincipal.DisplayName\", \"ServicePrincipal.AppId\")\n| summarize Permission=take_anyif(Val, Prop == \"AppRole.Value\"),\n            ServicePrincipal=take_anyif(Val, Prop == \"ServicePrincipal.DisplayName\"),\n            AppId=take_anyif(Val, Prop == \"ServicePrincipal.AppId\")\n    by CorrelationId, TimeGenerated, ActorUPN, ActorApp, ActorIp\n| where Permission in (criticalPermissions) or Permission endswith \".ReadWrite.All\" or Permission endswith \".FullControl.All\"\n| project TimeGenerated, ActorUPN, ActorApp, ActorIp, ServicePrincipal, AppId, Permission",
+        "queryFrequency": "PT1H",
+        "queryPeriod": "PT1H",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT5H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "PrivilegeEscalation",
+          "Persistence"
+        ],
+        "techniques": [
+          "T1098"
+        ],
+        "alertDetailsOverride": {
+          "alertDisplayNameFormat": "Permission {{Permission}} granted to {{ServicePrincipal}}",
+          "alertDescriptionFormat": "{{ActorUPN}}{{ActorApp}} granted {{Permission}} to {{ServicePrincipal}} from {{ActorIp}}"
+        },
+        "entityMappings": [
+          {
+            "entityType": "Account",
+            "fieldMappings": [
+              {
+                "identifier": "FullName",
+                "columnName": "ActorUPN"
+              }
+            ]
+          },
+          {
+            "entityType": "IP",
+            "fieldMappings": [
+              {
+                "identifier": "Address",
+                "columnName": "ActorIp"
+              }
+            ]
+          },
+          {
+            "entityType": "CloudApplication",
+            "fieldMappings": [
+              {
+                "identifier": "AppId",
+                "columnName": "AppId"
+              },
+              {
+                "identifier": "Name",
+                "columnName": "ServicePrincipal"
+              }
+            ]
+          }
+        ],
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        },
+        "incidentConfiguration": {
+          "createIncident": true,
+          "groupingConfiguration": {
+            "enabled": true,
+            "reopenClosedIncident": false,
+            "lookbackDuration": "1d",
+            "matchingMethod": "Selected",
+            "groupByEntities": [
+              "CloudApplication"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "apiVersion": "2022-11-01-preview",
+      "name": "[concat(parameters('workspaceName'), '/Microsoft.SecurityInsights/', 'bc891f79-64ac-55f7-9caa-65c0ba676a10')]",
+      "kind": "Scheduled",
+      "properties": {
+        "displayName": "Workload ID - Credential added to an application or service principal",
+        "description": "Detects secrets and certificates being created or modified on applications and service principals.\nAdding credentials is a classic persistence technique: it lets you authenticate as the application\nwithout going through the original user. Check that both the actor and the target are expected.",
+        "severity": "Medium",
+        "enabled": true,
+        "query": "AuditLogs\n| where OperationName has \"Certificates and secrets management\" or OperationName has \"Add service principal credentials\"\n| where Result == \"success\"\n| extend ActorUPN=tostring(InitiatedBy.user.userPrincipalName),\n         ActorApp=tostring(InitiatedBy.app.displayName),\n         ActorIp=coalesce(tostring(InitiatedBy.user.ipAddress), tostring(InitiatedBy.app.ipAddress)),\n         Target=tostring(TargetResources[0].displayName),\n         TargetId=tostring(TargetResources[0].id)\n| project TimeGenerated, OperationName, ActorUPN, ActorApp, ActorIp, Target, TargetId, CorrelationId",
+        "queryFrequency": "PT1H",
+        "queryPeriod": "PT1H",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT5H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "Persistence",
+          "PrivilegeEscalation"
+        ],
+        "techniques": [
+          "T1098"
+        ],
+        "alertDetailsOverride": {
+          "alertDisplayNameFormat": "Credential added to {{Target}}",
+          "alertDescriptionFormat": "{{ActorUPN}}{{ActorApp}} ran '{{OperationName}}' on {{Target}} from {{ActorIp}}"
+        },
+        "entityMappings": [
+          {
+            "entityType": "Account",
+            "fieldMappings": [
+              {
+                "identifier": "FullName",
+                "columnName": "ActorUPN"
+              }
+            ]
+          },
+          {
+            "entityType": "IP",
+            "fieldMappings": [
+              {
+                "identifier": "Address",
+                "columnName": "ActorIp"
+              }
+            ]
+          },
+          {
+            "entityType": "CloudApplication",
+            "fieldMappings": [
+              {
+                "identifier": "Name",
+                "columnName": "Target"
+              }
+            ]
+          }
+        ],
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        },
+        "incidentConfiguration": {
+          "createIncident": true,
+          "groupingConfiguration": {
+            "enabled": true,
+            "reopenClosedIncident": false,
+            "lookbackDuration": "1d",
+            "matchingMethod": "Selected",
+            "groupByEntities": [
+              "CloudApplication"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "apiVersion": "2022-11-01-preview",
+      "name": "[concat(parameters('workspaceName'), '/Microsoft.SecurityInsights/', '8590bf8f-dcf1-5a77-bbbf-cf1ec49c898f')]",
+      "kind": "Scheduled",
+      "properties": {
+        "displayName": "Workload ID - Service principal signed in from a new IP",
+        "description": "Detects service principals with a stable history (at least 5 days of prior activity) that successfully\nauthenticate from an IP they hadn't used in the previous 14 days.\nCan indicate a stolen credential being used. SPs running on cloud infrastructure with dynamic IPs\nwill be noisy: add exclusions by name or IP range as needed.",
+        "severity": "Medium",
+        "enabled": true,
+        "query": "let lookback = 14d;\nlet detectWindow = 1h;\nlet minPriorDays = 5;\nAADServicePrincipalSignInLogs\n| where TimeGenerated > ago(lookback) and ResultType == \"0\"\n| summarize FirstSeen=min(TimeGenerated), Logins=count(),\n            Country=take_any(tostring(parse_json(LocationDetails).countryOrRegion))\n    by ServicePrincipalName, ServicePrincipalId, AppId, IPAddress\n| where FirstSeen > ago(detectWindow)\n| join kind=inner (\n    AADServicePrincipalSignInLogs\n    | where TimeGenerated between (ago(lookback) .. ago(detectWindow)) and ResultType == \"0\"\n    | summarize PriorDays=dcount(bin(TimeGenerated, 1d)) by ServicePrincipalId\n) on ServicePrincipalId\n| where PriorDays >= minPriorDays\n| project FirstSeen, ServicePrincipalName, ServicePrincipalId, AppId, IPAddress, Country, Logins, PriorDays",
+        "queryFrequency": "PT1H",
+        "queryPeriod": "P14D",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT5H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "InitialAccess"
+        ],
+        "techniques": [
+          "T1078"
+        ],
+        "alertDetailsOverride": {
+          "alertDisplayNameFormat": "{{ServicePrincipalName}} signed in from a new IP ({{IPAddress}})",
+          "alertDescriptionFormat": "Country: {{Country}}. Days of prior activity: {{PriorDays}}"
+        },
+        "entityMappings": [
+          {
+            "entityType": "CloudApplication",
+            "fieldMappings": [
+              {
+                "identifier": "AppId",
+                "columnName": "AppId"
+              },
+              {
+                "identifier": "Name",
+                "columnName": "ServicePrincipalName"
+              }
+            ]
+          },
+          {
+            "entityType": "IP",
+            "fieldMappings": [
+              {
+                "identifier": "Address",
+                "columnName": "IPAddress"
+              }
+            ]
+          }
+        ],
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        },
+        "incidentConfiguration": {
+          "createIncident": true,
+          "groupingConfiguration": {
+            "enabled": true,
+            "reopenClosedIncident": false,
+            "lookbackDuration": "1d",
+            "matchingMethod": "Selected",
+            "groupByEntities": [
+              "CloudApplication"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "apiVersion": "2022-11-01-preview",
+      "name": "[concat(parameters('workspaceName'), '/Microsoft.SecurityInsights/', '36638292-ea34-55ef-b403-f21fdcb283e7')]",
+      "kind": "Scheduled",
+      "properties": {
+        "displayName": "Workload ID - Service principal with persistent authentication failures",
+        "description": "Detects service principals with a high volume of authentication failures over 24 hours.\nUsually means expired credentials, mismatched certificates, disabled applications or a broken\nintegration; with many source IPs it can point to a credential abuse attempt.\nCheck the error codes (700027, 7000222, 7000215, 7000112, 700213).",
+        "severity": "Low",
+        "enabled": true,
+        "query": "let failureThreshold = 100;\nAADServicePrincipalSignInLogs\n| where ResultType != \"0\"\n| summarize Failures=count(), IPs=dcount(IPAddress), ErrorCodes=make_set(ResultType, 5),\n            FirstSeen=min(TimeGenerated), LastSeen=max(TimeGenerated)\n    by ServicePrincipalName, ServicePrincipalId, AppId\n| where Failures >= failureThreshold\n| extend ErrorCodes=strcat_array(ErrorCodes, \",\")\n| order by Failures desc",
+        "queryFrequency": "P1D",
+        "queryPeriod": "P1D",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT5H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "InitialAccess"
+        ],
+        "techniques": [
+          "T1078"
+        ],
+        "alertDetailsOverride": {
+          "alertDisplayNameFormat": "Persistent authentication failures: {{ServicePrincipalName}}",
+          "alertDescriptionFormat": "{{Failures}} failures from {{IPs}} IPs. Codes: {{ErrorCodes}}"
+        },
+        "entityMappings": [
+          {
+            "entityType": "CloudApplication",
+            "fieldMappings": [
+              {
+                "identifier": "AppId",
+                "columnName": "AppId"
+              },
+              {
+                "identifier": "Name",
+                "columnName": "ServicePrincipalName"
+              }
+            ]
+          }
+        ],
+        "eventGroupingSettings": {
+          "aggregationKind": "SingleAlert"
+        },
+        "incidentConfiguration": {
+          "createIncident": true,
+          "groupingConfiguration": {
+            "enabled": true,
+            "reopenClosedIncident": false,
+            "lookbackDuration": "7d",
+            "matchingMethod": "Selected",
+            "groupByEntities": [
+              "CloudApplication"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

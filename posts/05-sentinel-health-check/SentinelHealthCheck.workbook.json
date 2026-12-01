@@ -1,0 +1,743 @@
+{
+  "version": "Notebook/1.0",
+  "items": [
+    {
+      "type": 1,
+      "name": "header",
+      "content": {
+        "json": "# Microsoft Sentinel | Ingestion health check\n### Are my connectors and tables still sending data?\nChecks every **table** in the workspace with `Usage`, every **connector** with `SentinelHealth` and every **agent** with `Heartbeat`. Everything is read-only: it doesn't create rules or change any settings.\n\n**How to use it**\n1. Pick the **Sentinel workspace** and the **reference history** (30 days recommended).\n2. Set how many days without data count as a problem (**7 days** recommended), after how many hours stale data should warn (**24 h**) and which volume drop matters (**50 %**).\n3. Optional: type your SOC's **required tables** to catch the ones that never showed up.\n4. Review the summaries and the lists, sorted from worst to best.\n\n| Icon | Meaning |\n|---|---|\n| ✅ | Receiving data normally |\n| ⚠️ | Warning: stale data, volume drop, intermittent connector or no data in destination, late heartbeat |\n| ❌ | No data in the window, required table missing, failing connector or agent without heartbeat |\n| 🆕 | New table: not enough history yet to compare its volume |"
+      }
+    },
+    {
+      "type": 9,
+      "name": "parameters",
+      "content": {
+        "version": "KqlParameterItem/1.0",
+        "style": "pills",
+        "parameters": [
+          {
+            "id": "subscription",
+            "version": "KqlParameterItem/1.0",
+            "name": "Subscription",
+            "label": "Subscriptions to search for the workspace",
+            "type": 6,
+            "isRequired": true,
+            "multiSelect": true,
+            "quote": "'",
+            "delimiter": ",",
+            "typeSettings": {
+              "additionalResourceOptions": [
+                "value::all"
+              ],
+              "includeAll": true,
+              "showDefault": false
+            },
+            "value": [
+              "value::all"
+            ]
+          },
+          {
+            "id": "workspace",
+            "version": "KqlParameterItem/1.0",
+            "name": "Workspace",
+            "label": "Microsoft Sentinel workspace (Log Analytics)",
+            "type": 2,
+            "isRequired": true,
+            "multiSelect": false,
+            "query": "resources\n| where type =~ 'microsoft.operationalinsights/workspaces' or (type =~ 'microsoft.operationsmanagement/solutions' and name matches regex '^SecurityInsights')\n| extend Key=tolower(iff(type =~ 'microsoft.operationsmanagement/solutions',tostring(properties.workspaceResourceId),id))\n| summarize Solutions=countif(type =~ 'microsoft.operationsmanagement/solutions'), Retention=max(toint(properties.retentionInDays)), Id=take_anyif(id,type =~ 'microsoft.operationalinsights/workspaces'), WorkspaceName=take_anyif(name,type =~ 'microsoft.operationalinsights/workspaces'), RgName=take_anyif(resourceGroup,type =~ 'microsoft.operationalinsights/workspaces') by Key\n| where isnotempty(Id)\n| extend Sentinel=Solutions > 0\n| order by Sentinel desc, Retention desc, WorkspaceName asc\n| project value=Id, label=strcat(WorkspaceName,iff(Sentinel,' · Sentinel',''),' · ',tostring(Retention),' days retention (',RgName,')'), selected=Sentinel",
+            "crossComponentResources": [
+              "{Subscription}"
+            ],
+            "typeSettings": {
+              "additionalResourceOptions": [],
+              "showDefault": false
+            },
+            "queryType": 1,
+            "resourceType": "microsoft.resourcegraph/resources"
+          },
+          {
+            "id": "timerange",
+            "version": "KqlParameterItem/1.0",
+            "name": "TimeRange",
+            "label": "Reference history",
+            "type": 4,
+            "isRequired": true,
+            "typeSettings": {
+              "selectableValues": [
+                {
+                  "durationMs": 2592000000
+                },
+                {
+                  "durationMs": 5184000000
+                },
+                {
+                  "durationMs": 7776000000
+                }
+              ],
+              "allowCustom": false
+            },
+            "value": {
+              "durationMs": 2592000000
+            }
+          },
+          {
+            "id": "ventana",
+            "version": "KqlParameterItem/1.0",
+            "name": "Window",
+            "label": "Must have data in the last",
+            "type": 2,
+            "isRequired": true,
+            "typeSettings": {
+              "additionalResourceOptions": [],
+              "showDefault": false
+            },
+            "jsonData": "[{\"value\":\"1\",\"label\":\"1 day\"},{\"value\":\"3\",\"label\":\"3 days\"},{\"value\":\"7\",\"label\":\"7 days (recommended)\",\"selected\":true},{\"value\":\"14\",\"label\":\"14 days\"}]",
+            "value": "7"
+          },
+          {
+            "id": "frescura",
+            "version": "KqlParameterItem/1.0",
+            "name": "Freshness",
+            "label": "Warn if the last data is older than",
+            "type": 2,
+            "isRequired": true,
+            "typeSettings": {
+              "additionalResourceOptions": [],
+              "showDefault": false
+            },
+            "jsonData": "[{\"value\":\"3\",\"label\":\"3 hours\"},{\"value\":\"6\",\"label\":\"6 hours\"},{\"value\":\"12\",\"label\":\"12 hours\"},{\"value\":\"24\",\"label\":\"24 hours (recommended)\",\"selected\":true},{\"value\":\"48\",\"label\":\"48 hours\"},{\"value\":\"72\",\"label\":\"72 hours\"}]",
+            "value": "24"
+          },
+          {
+            "id": "caida",
+            "version": "KqlParameterItem/1.0",
+            "name": "VolumeDrop",
+            "label": "Warn if volume drops more than",
+            "type": 2,
+            "isRequired": true,
+            "typeSettings": {
+              "additionalResourceOptions": [],
+              "showDefault": false
+            },
+            "jsonData": "[{\"value\":\"30\",\"label\":\"30 %\"},{\"value\":\"50\",\"label\":\"50 % (recommended)\",\"selected\":true},{\"value\":\"70\",\"label\":\"70 %\"}]",
+            "value": "50"
+          },
+          {
+            "id": "esperadas",
+            "version": "KqlParameterItem/1.0",
+            "name": "ExpectedTables",
+            "label": "Required tables (optional, comma-separated)",
+            "type": 1,
+            "isRequired": false,
+            "value": ""
+          },
+          {
+            "id": "mostrar",
+            "version": "KqlParameterItem/1.0",
+            "name": "Show",
+            "label": "Show",
+            "type": 2,
+            "isRequired": true,
+            "typeSettings": {
+              "additionalResourceOptions": [],
+              "showDefault": false
+            },
+            "jsonData": "[{\"value\":\"All\",\"label\":\"All\",\"selected\":true},{\"value\":\"Only problems\",\"label\":\"Only problems\"}]",
+            "value": "All"
+          }
+        ]
+      }
+    },
+    {
+      "type": 1,
+      "name": "section-tables",
+      "content": {
+        "json": "## 1. Log Analytics tables\nA table is considered down if it gets no data during the selected window. Before that point you get a warning if the last data is older than the freshness threshold or if the volume drops compared to the previous window."
+      }
+    },
+    {
+      "type": 3,
+      "name": "table-kpis",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "Tables summary",
+        "query": "let WindowDays = {Window};\nlet FreshnessHours = {Freshness};\nlet DropPct = {VolumeDrop};\nlet UsageByTable = materialize(Usage\n    | where TimeGenerated {TimeRange}\n    | summarize FirstSeen=min(StartTime), LastSeen=max(StartTime), ActiveHours=dcount(StartTime), MBWindow=sumif(Quantity,StartTime >= ago(WindowDays * 1d)), MBPrevious=sumif(Quantity,StartTime >= ago(2 * WindowDays * 1d) and StartTime < ago(WindowDays * 1d)) by TableName=DataType);\nlet TableStates = UsageByTable\n    | extend Cadence=iff(ActiveHours >= 3,(LastSeen - FirstSeen) / 1h / (ActiveHours - 1),0.0)\n    | extend HoursSince=max_of(tolong((now() - (LastSeen + 1h)) / 1h),tolong(0))\n    | extend Tolerance=max_of(todouble(FreshnessHours),2.5 * Cadence), SilentLimit=max_of(todouble(WindowDays * 24),2.5 * Cadence)\n    | extend Code=case(HoursSince > SilentLimit,1,HoursSince > Tolerance,2,FirstSeen >= ago(2 * WindowDays * 1d),4,MBPrevious >= 0.01 and MBWindow < MBPrevious * (1 - DropPct / 100.0),3,5)\n    | extend ChangePct=iff(MBPrevious > 0,round(100.0 * (MBWindow - MBPrevious) / MBPrevious,0),real(null))\n    | extend Frequency=case(ActiveHours < 3,'Sporadic',Cadence <= 3,'Continuous',Cadence <= 36,'Daily',Cadence <= 240,'Weekly','Sporadic');\nlet ExpectedTables = print Text='{ExpectedTables}'\n    | where Text !contains '{'\n    | extend Parts=split(replace_regex(Text,@'[^A-Za-z0-9_]+',','),',')\n    | mv-expand TableName=Parts to typeof(string)\n    | where isnotempty(TableName)\n    | distinct TableName;\nlet Tables = union\n    (TableStates),\n    (ExpectedTables\n    | extend Key=tolower(TableName)\n    | join kind=leftanti (UsageByTable | project Key=tolower(TableName)) on Key\n    | project TableName,Code=0)\n    | extend Origin=case(TableName endswith '_CL','Custom (_CL)',\n        TableName matches regex @'^(?:AAD|ADFS|NetworkAccess|SigninLogs$|AuditLogs$|MicrosoftGraphActivityLogs$|GraphNotificationsActivityLogs$|MicrosoftServicePrincipalSignInLogs$)','Entra ID',\n        TableName matches regex @'^(?:Device|Email|Url|AlertInfo$|AlertEvidence$|Identity(?:Logon|Query|Directory|Account)|CloudAppEvents$|Campaign|Behavior(?:Info|Entities)$|ExposureGraph|FileMaliciousContentInfo$|Message(?:Events|PostDeliveryEvents|UrlInfo)$)','Defender XDR',\n        TableName matches regex @'^(?:OfficeActivity$|Copilot|PowerApps|PowerAutomate|PowerPlatform|Dataverse|Dynamics|Purview|MicrosoftPurview|Intune|DataSecurityEvents$|Mcas|PowerBI|Fabric|Viva|Teams)','Microsoft 365 & Power Platform',\n        TableName matches regex @'^(?:SecurityAlert$|SecurityIncident$|SecurityCaseEvent$|SecurityRecommendation$|SecurityRegulatoryCompliance$|SecureScore|Sentinel|Watchlist$|ThreatIntel|Anomalies$|BehaviorAnalytics$|UserPeerAnalytics$|IdentityInfo$|Alert$|ASim)','Alerts & Sentinel',\n        TableName matches regex @'^(?:SecurityEvent$|WindowsEvent$|Event$|Syslog$|Heartbeat$|Perf$|InsightsMetrics$|Update|ConfigurationData$|ConfigurationChange$|ProtectionStatus$|SecurityBaseline|W3CIISLog$|VM[A-Z]|MDC|LinuxAudit|Sysmon|WireData$|AzureMonitor|SecurityDetection$)','Servers & agents',\n        TableName matches regex @'^(?:CommonSecurityLog$|AZFW|AGW|AGS|NSP|DnsEvents$|DnsInventory$|NTA|NetworkMonitoring$|F5)','Network & firewalls',\n        TableName matches regex @'^AWS','AWS',\n        TableName matches regex @'^(?:GCP|GoogleCloud)','GCP',\n        TableName matches regex @'^(?:Okta|SAP|ABAP|Cisco|Zscaler|Cloudflare|Proofpoint|Mimecast|CrowdStrike|Salesforce|Slack|GitHub|Duo|Palo|Fortinet|Ping|SailPoint|CyberArk|Netskope|Symantec|Qualys|Tenable|Rapid7|Snowflake|ServiceNow|Jamf|Vectra|Darktrace|Imperva|Akamai|Barracuda|Infoblox|Sophos|Trend|Veeam|Armis|Wiz|Oracle|OCI|Workday|Auth0|OneLogin|Rubrik|Cohesity|Sysdig)','Third-party & SaaS',\n        TableName matches regex @'^(?:Azure|MicrosoftAzure|Storage|Container|Kube|AKS|App[A-Z]|ADX|Aml|AAC|DCR|LAQuery|LASummary|Usage$|Operation$|AVS|WVD|ApiManagement|Cosmos|Databricks|EventGrid|EventHub|ServiceBus|Redis|Synapse|SQL|ADF|Resource)','Azure & platform',\n        'Other')\n    | extend State=case(Code == 0,'❌ Expected, no data',Code == 1,'❌ No data in the window',Code == 2,'⚠️ No recent data',Code == 3,'⚠️ Volume drop',Code == 4,'🆕 New','✅ Receiving')\n    | extend Note=case(Code == 0,'Marked as required, but no data in the analyzed history',Code == 1,strcat('Last data ',HoursSince,' h ago; the limit was ',tolong(SilentLimit),' h'),Code == 2,strcat('Last data ',HoursSince,' h ago; tolerance is ',tolong(Tolerance),' h'),Code == 3,strcat('Volume ',tolong(ChangePct),' % vs the previous ',WindowDays,' days'),Code == 4,strcat('First data ',tolong((now() - FirstSeen) / 1d),' days ago: no history to compare yet'),'');\nTables\n| summarize Total=count(), Receiving=countif(Code == 5), Warnings=countif(Code in (2,3)), NoData=countif(Code in (0,1)), NewTables=countif(Code == 4)\n| extend Tiles=pack_array(pack('Metric','Tables analyzed','Value',Total),pack('Metric','✅ Receiving data normally','Value',Receiving),pack('Metric','⚠️ Warnings: stale data or volume drop','Value',Warnings),pack('Metric','❌ No data ({Window} d) or missing','Value',NoData),pack('Metric','🆕 New','Value',NewTables))\n| mv-expand Tiles\n| project Metric=tostring(Tiles.Metric), Value=toreal(Tiles.Value)",
+        "size": 0,
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "{Workspace}"
+        ],
+        "visualization": "tiles",
+        "noDataMessage": "No records for the current scope. Check the workspace and the history.",
+        "tileSettings": {
+          "showBorder": false,
+          "titleContent": {
+            "columnMatch": "Metric",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Value",
+            "formatter": 12,
+            "formatOptions": {
+              "palette": "auto"
+            },
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": 3,
+      "name": "by-origin",
+      "customWidth": "50",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "Table status by source",
+        "query": "let WindowDays = {Window};\nlet FreshnessHours = {Freshness};\nlet DropPct = {VolumeDrop};\nlet UsageByTable = materialize(Usage\n    | where TimeGenerated {TimeRange}\n    | summarize FirstSeen=min(StartTime), LastSeen=max(StartTime), ActiveHours=dcount(StartTime), MBWindow=sumif(Quantity,StartTime >= ago(WindowDays * 1d)), MBPrevious=sumif(Quantity,StartTime >= ago(2 * WindowDays * 1d) and StartTime < ago(WindowDays * 1d)) by TableName=DataType);\nlet TableStates = UsageByTable\n    | extend Cadence=iff(ActiveHours >= 3,(LastSeen - FirstSeen) / 1h / (ActiveHours - 1),0.0)\n    | extend HoursSince=max_of(tolong((now() - (LastSeen + 1h)) / 1h),tolong(0))\n    | extend Tolerance=max_of(todouble(FreshnessHours),2.5 * Cadence), SilentLimit=max_of(todouble(WindowDays * 24),2.5 * Cadence)\n    | extend Code=case(HoursSince > SilentLimit,1,HoursSince > Tolerance,2,FirstSeen >= ago(2 * WindowDays * 1d),4,MBPrevious >= 0.01 and MBWindow < MBPrevious * (1 - DropPct / 100.0),3,5)\n    | extend ChangePct=iff(MBPrevious > 0,round(100.0 * (MBWindow - MBPrevious) / MBPrevious,0),real(null))\n    | extend Frequency=case(ActiveHours < 3,'Sporadic',Cadence <= 3,'Continuous',Cadence <= 36,'Daily',Cadence <= 240,'Weekly','Sporadic');\nlet ExpectedTables = print Text='{ExpectedTables}'\n    | where Text !contains '{'\n    | extend Parts=split(replace_regex(Text,@'[^A-Za-z0-9_]+',','),',')\n    | mv-expand TableName=Parts to typeof(string)\n    | where isnotempty(TableName)\n    | distinct TableName;\nlet Tables = union\n    (TableStates),\n    (ExpectedTables\n    | extend Key=tolower(TableName)\n    | join kind=leftanti (UsageByTable | project Key=tolower(TableName)) on Key\n    | project TableName,Code=0)\n    | extend Origin=case(TableName endswith '_CL','Custom (_CL)',\n        TableName matches regex @'^(?:AAD|ADFS|NetworkAccess|SigninLogs$|AuditLogs$|MicrosoftGraphActivityLogs$|GraphNotificationsActivityLogs$|MicrosoftServicePrincipalSignInLogs$)','Entra ID',\n        TableName matches regex @'^(?:Device|Email|Url|AlertInfo$|AlertEvidence$|Identity(?:Logon|Query|Directory|Account)|CloudAppEvents$|Campaign|Behavior(?:Info|Entities)$|ExposureGraph|FileMaliciousContentInfo$|Message(?:Events|PostDeliveryEvents|UrlInfo)$)','Defender XDR',\n        TableName matches regex @'^(?:OfficeActivity$|Copilot|PowerApps|PowerAutomate|PowerPlatform|Dataverse|Dynamics|Purview|MicrosoftPurview|Intune|DataSecurityEvents$|Mcas|PowerBI|Fabric|Viva|Teams)','Microsoft 365 & Power Platform',\n        TableName matches regex @'^(?:SecurityAlert$|SecurityIncident$|SecurityCaseEvent$|SecurityRecommendation$|SecurityRegulatoryCompliance$|SecureScore|Sentinel|Watchlist$|ThreatIntel|Anomalies$|BehaviorAnalytics$|UserPeerAnalytics$|IdentityInfo$|Alert$|ASim)','Alerts & Sentinel',\n        TableName matches regex @'^(?:SecurityEvent$|WindowsEvent$|Event$|Syslog$|Heartbeat$|Perf$|InsightsMetrics$|Update|ConfigurationData$|ConfigurationChange$|ProtectionStatus$|SecurityBaseline|W3CIISLog$|VM[A-Z]|MDC|LinuxAudit|Sysmon|WireData$|AzureMonitor|SecurityDetection$)','Servers & agents',\n        TableName matches regex @'^(?:CommonSecurityLog$|AZFW|AGW|AGS|NSP|DnsEvents$|DnsInventory$|NTA|NetworkMonitoring$|F5)','Network & firewalls',\n        TableName matches regex @'^AWS','AWS',\n        TableName matches regex @'^(?:GCP|GoogleCloud)','GCP',\n        TableName matches regex @'^(?:Okta|SAP|ABAP|Cisco|Zscaler|Cloudflare|Proofpoint|Mimecast|CrowdStrike|Salesforce|Slack|GitHub|Duo|Palo|Fortinet|Ping|SailPoint|CyberArk|Netskope|Symantec|Qualys|Tenable|Rapid7|Snowflake|ServiceNow|Jamf|Vectra|Darktrace|Imperva|Akamai|Barracuda|Infoblox|Sophos|Trend|Veeam|Armis|Wiz|Oracle|OCI|Workday|Auth0|OneLogin|Rubrik|Cohesity|Sysdig)','Third-party & SaaS',\n        TableName matches regex @'^(?:Azure|MicrosoftAzure|Storage|Container|Kube|AKS|App[A-Z]|ADX|Aml|AAC|DCR|LAQuery|LASummary|Usage$|Operation$|AVS|WVD|ApiManagement|Cosmos|Databricks|EventGrid|EventHub|ServiceBus|Redis|Synapse|SQL|ADF|Resource)','Azure & platform',\n        'Other')\n    | extend State=case(Code == 0,'❌ Expected, no data',Code == 1,'❌ No data in the window',Code == 2,'⚠️ No recent data',Code == 3,'⚠️ Volume drop',Code == 4,'🆕 New','✅ Receiving')\n    | extend Note=case(Code == 0,'Marked as required, but no data in the analyzed history',Code == 1,strcat('Last data ',HoursSince,' h ago; the limit was ',tolong(SilentLimit),' h'),Code == 2,strcat('Last data ',HoursSince,' h ago; tolerance is ',tolong(Tolerance),' h'),Code == 3,strcat('Volume ',tolong(ChangePct),' % vs the previous ',WindowDays,' days'),Code == 4,strcat('First data ',tolong((now() - FirstSeen) / 1d),' days ago: no history to compare yet'),'');\nTables\n| summarize Receiving=countif(Code == 5), WithWarnings=countif(Code in (2,3)), NoData=countif(Code in (0,1)), NewTables=countif(Code == 4) by Origin\n| extend Total=Receiving + WithWarnings + NoData + NewTables\n| order by Total desc, Origin asc\n| project Origin, Receiving, WithWarnings, NoData, NewTables",
+        "size": 0,
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "{Workspace}"
+        ],
+        "visualization": "barchart",
+        "noDataMessage": "No records for the current scope. Check the workspace and the history.",
+        "chartSettings": {
+          "xAxis": "Origin",
+          "yAxis": [
+            "Receiving",
+            "WithWarnings",
+            "NoData",
+            "NewTables"
+          ],
+          "showLegend": true,
+          "seriesLabelSettings": [
+            {
+              "seriesName": "Receiving",
+              "label": "✅ Receiving",
+              "color": "green"
+            },
+            {
+              "seriesName": "WithWarnings",
+              "label": "⚠️ Warnings",
+              "color": "orange"
+            },
+            {
+              "seriesName": "NoData",
+              "label": "❌ No data",
+              "color": "redBright"
+            },
+            {
+              "seriesName": "NewTables",
+              "label": "🆕 New",
+              "color": "blue"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 3,
+      "name": "daily",
+      "customWidth": "50",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "Tables with data per day and source",
+        "query": "Usage\n| where TimeGenerated {TimeRange}\n| extend TableName=DataType\n| extend Origin=case(TableName endswith '_CL','Custom (_CL)',\n    TableName matches regex @'^(?:AAD|ADFS|NetworkAccess|SigninLogs$|AuditLogs$|MicrosoftGraphActivityLogs$|GraphNotificationsActivityLogs$|MicrosoftServicePrincipalSignInLogs$)','Entra ID',\n    TableName matches regex @'^(?:Device|Email|Url|AlertInfo$|AlertEvidence$|Identity(?:Logon|Query|Directory|Account)|CloudAppEvents$|Campaign|Behavior(?:Info|Entities)$|ExposureGraph|FileMaliciousContentInfo$|Message(?:Events|PostDeliveryEvents|UrlInfo)$)','Defender XDR',\n    TableName matches regex @'^(?:OfficeActivity$|Copilot|PowerApps|PowerAutomate|PowerPlatform|Dataverse|Dynamics|Purview|MicrosoftPurview|Intune|DataSecurityEvents$|Mcas|PowerBI|Fabric|Viva|Teams)','Microsoft 365 & Power Platform',\n    TableName matches regex @'^(?:SecurityAlert$|SecurityIncident$|SecurityCaseEvent$|SecurityRecommendation$|SecurityRegulatoryCompliance$|SecureScore|Sentinel|Watchlist$|ThreatIntel|Anomalies$|BehaviorAnalytics$|UserPeerAnalytics$|IdentityInfo$|Alert$|ASim)','Alerts & Sentinel',\n    TableName matches regex @'^(?:SecurityEvent$|WindowsEvent$|Event$|Syslog$|Heartbeat$|Perf$|InsightsMetrics$|Update|ConfigurationData$|ConfigurationChange$|ProtectionStatus$|SecurityBaseline|W3CIISLog$|VM[A-Z]|MDC|LinuxAudit|Sysmon|WireData$|AzureMonitor|SecurityDetection$)','Servers & agents',\n    TableName matches regex @'^(?:CommonSecurityLog$|AZFW|AGW|AGS|NSP|DnsEvents$|DnsInventory$|NTA|NetworkMonitoring$|F5)','Network & firewalls',\n    TableName matches regex @'^AWS','AWS',\n    TableName matches regex @'^(?:GCP|GoogleCloud)','GCP',\n    TableName matches regex @'^(?:Okta|SAP|ABAP|Cisco|Zscaler|Cloudflare|Proofpoint|Mimecast|CrowdStrike|Salesforce|Slack|GitHub|Duo|Palo|Fortinet|Ping|SailPoint|CyberArk|Netskope|Symantec|Qualys|Tenable|Rapid7|Snowflake|ServiceNow|Jamf|Vectra|Darktrace|Imperva|Akamai|Barracuda|Infoblox|Sophos|Trend|Veeam|Armis|Wiz|Oracle|OCI|Workday|Auth0|OneLogin|Rubrik|Cohesity|Sysdig)','Third-party & SaaS',\n    TableName matches regex @'^(?:Azure|MicrosoftAzure|Storage|Container|Kube|AKS|App[A-Z]|ADX|Aml|AAC|DCR|LAQuery|LASummary|Usage$|Operation$|AVS|WVD|ApiManagement|Cosmos|Databricks|EventGrid|EventHub|ServiceBus|Redis|Synapse|SQL|ADF|Resource)','Azure & platform',\n    'Other')\n| summarize Tables=dcount(TableName) by Day=bin(StartTime,1d), Origin\n| order by Day asc",
+        "size": 0,
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "{Workspace}"
+        ],
+        "visualization": "timechart",
+        "noDataMessage": "No records for the current scope. Check the workspace and the history.",
+        "chartSettings": {
+          "showLegend": true,
+          "ymin": 0
+        }
+      }
+    },
+    {
+      "type": 3,
+      "name": "tables",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "Tables: are they receiving data?",
+        "query": "let WindowDays = {Window};\nlet FreshnessHours = {Freshness};\nlet DropPct = {VolumeDrop};\nlet UsageByTable = materialize(Usage\n    | where TimeGenerated {TimeRange}\n    | summarize FirstSeen=min(StartTime), LastSeen=max(StartTime), ActiveHours=dcount(StartTime), MBWindow=sumif(Quantity,StartTime >= ago(WindowDays * 1d)), MBPrevious=sumif(Quantity,StartTime >= ago(2 * WindowDays * 1d) and StartTime < ago(WindowDays * 1d)) by TableName=DataType);\nlet TableStates = UsageByTable\n    | extend Cadence=iff(ActiveHours >= 3,(LastSeen - FirstSeen) / 1h / (ActiveHours - 1),0.0)\n    | extend HoursSince=max_of(tolong((now() - (LastSeen + 1h)) / 1h),tolong(0))\n    | extend Tolerance=max_of(todouble(FreshnessHours),2.5 * Cadence), SilentLimit=max_of(todouble(WindowDays * 24),2.5 * Cadence)\n    | extend Code=case(HoursSince > SilentLimit,1,HoursSince > Tolerance,2,FirstSeen >= ago(2 * WindowDays * 1d),4,MBPrevious >= 0.01 and MBWindow < MBPrevious * (1 - DropPct / 100.0),3,5)\n    | extend ChangePct=iff(MBPrevious > 0,round(100.0 * (MBWindow - MBPrevious) / MBPrevious,0),real(null))\n    | extend Frequency=case(ActiveHours < 3,'Sporadic',Cadence <= 3,'Continuous',Cadence <= 36,'Daily',Cadence <= 240,'Weekly','Sporadic');\nlet ExpectedTables = print Text='{ExpectedTables}'\n    | where Text !contains '{'\n    | extend Parts=split(replace_regex(Text,@'[^A-Za-z0-9_]+',','),',')\n    | mv-expand TableName=Parts to typeof(string)\n    | where isnotempty(TableName)\n    | distinct TableName;\nlet Tables = union\n    (TableStates),\n    (ExpectedTables\n    | extend Key=tolower(TableName)\n    | join kind=leftanti (UsageByTable | project Key=tolower(TableName)) on Key\n    | project TableName,Code=0)\n    | extend Origin=case(TableName endswith '_CL','Custom (_CL)',\n        TableName matches regex @'^(?:AAD|ADFS|NetworkAccess|SigninLogs$|AuditLogs$|MicrosoftGraphActivityLogs$|GraphNotificationsActivityLogs$|MicrosoftServicePrincipalSignInLogs$)','Entra ID',\n        TableName matches regex @'^(?:Device|Email|Url|AlertInfo$|AlertEvidence$|Identity(?:Logon|Query|Directory|Account)|CloudAppEvents$|Campaign|Behavior(?:Info|Entities)$|ExposureGraph|FileMaliciousContentInfo$|Message(?:Events|PostDeliveryEvents|UrlInfo)$)','Defender XDR',\n        TableName matches regex @'^(?:OfficeActivity$|Copilot|PowerApps|PowerAutomate|PowerPlatform|Dataverse|Dynamics|Purview|MicrosoftPurview|Intune|DataSecurityEvents$|Mcas|PowerBI|Fabric|Viva|Teams)','Microsoft 365 & Power Platform',\n        TableName matches regex @'^(?:SecurityAlert$|SecurityIncident$|SecurityCaseEvent$|SecurityRecommendation$|SecurityRegulatoryCompliance$|SecureScore|Sentinel|Watchlist$|ThreatIntel|Anomalies$|BehaviorAnalytics$|UserPeerAnalytics$|IdentityInfo$|Alert$|ASim)','Alerts & Sentinel',\n        TableName matches regex @'^(?:SecurityEvent$|WindowsEvent$|Event$|Syslog$|Heartbeat$|Perf$|InsightsMetrics$|Update|ConfigurationData$|ConfigurationChange$|ProtectionStatus$|SecurityBaseline|W3CIISLog$|VM[A-Z]|MDC|LinuxAudit|Sysmon|WireData$|AzureMonitor|SecurityDetection$)','Servers & agents',\n        TableName matches regex @'^(?:CommonSecurityLog$|AZFW|AGW|AGS|NSP|DnsEvents$|DnsInventory$|NTA|NetworkMonitoring$|F5)','Network & firewalls',\n        TableName matches regex @'^AWS','AWS',\n        TableName matches regex @'^(?:GCP|GoogleCloud)','GCP',\n        TableName matches regex @'^(?:Okta|SAP|ABAP|Cisco|Zscaler|Cloudflare|Proofpoint|Mimecast|CrowdStrike|Salesforce|Slack|GitHub|Duo|Palo|Fortinet|Ping|SailPoint|CyberArk|Netskope|Symantec|Qualys|Tenable|Rapid7|Snowflake|ServiceNow|Jamf|Vectra|Darktrace|Imperva|Akamai|Barracuda|Infoblox|Sophos|Trend|Veeam|Armis|Wiz|Oracle|OCI|Workday|Auth0|OneLogin|Rubrik|Cohesity|Sysdig)','Third-party & SaaS',\n        TableName matches regex @'^(?:Azure|MicrosoftAzure|Storage|Container|Kube|AKS|App[A-Z]|ADX|Aml|AAC|DCR|LAQuery|LASummary|Usage$|Operation$|AVS|WVD|ApiManagement|Cosmos|Databricks|EventGrid|EventHub|ServiceBus|Redis|Synapse|SQL|ADF|Resource)','Azure & platform',\n        'Other')\n    | extend State=case(Code == 0,'❌ Expected, no data',Code == 1,'❌ No data in the window',Code == 2,'⚠️ No recent data',Code == 3,'⚠️ Volume drop',Code == 4,'🆕 New','✅ Receiving')\n    | extend Note=case(Code == 0,'Marked as required, but no data in the analyzed history',Code == 1,strcat('Last data ',HoursSince,' h ago; the limit was ',tolong(SilentLimit),' h'),Code == 2,strcat('Last data ',HoursSince,' h ago; tolerance is ',tolong(Tolerance),' h'),Code == 3,strcat('Volume ',tolong(ChangePct),' % vs the previous ',WindowDays,' days'),Code == 4,strcat('First data ',tolong((now() - FirstSeen) / 1d),' days ago: no history to compare yet'),'');\nTables\n| where '{Show}' == 'All' or Code <= 3\n| order by Code asc, HoursSince desc, TableName asc\n| take 2000\n| project State, TableName, Origin, LastData=format_datetime(LastSeen,'yyyy-MM-dd HH:mm'), HoursSince, Frequency, MBWindow=iff(MBWindow < 1,round(MBWindow,3),round(MBWindow,1)), MBPrevious=iff(MBPrevious < 1,round(MBPrevious,3),round(MBPrevious,1)), ChangePct, FirstData=format_datetime(FirstSeen,'yyyy-MM-dd'), Note",
+        "size": 0,
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "{Workspace}"
+        ],
+        "visualization": "table",
+        "noDataMessage": "No usage data (Usage table) for this workspace and history. Check the selected workspace and that your account can read it.",
+        "gridSettings": {
+          "filter": true,
+          "formatters": [
+            {
+              "columnMatch": "State",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "✅",
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "⚠️",
+                    "representation": "orange",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "❌",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "🆕",
+                    "representation": "blue",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "gray",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "28ch"
+              }
+            },
+            {
+              "columnMatch": "TableName",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "38ch"
+              }
+            },
+            {
+              "columnMatch": "Origin",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "30ch"
+              }
+            },
+            {
+              "columnMatch": "Note",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "70ch"
+              }
+            }
+          ],
+          "labelSettings": [
+            {
+              "columnId": "TableName",
+              "label": "Table"
+            },
+            {
+              "columnId": "Origin",
+              "label": "Source"
+            },
+            {
+              "columnId": "LastData",
+              "label": "Last hour with data (UTC)"
+            },
+            {
+              "columnId": "HoursSince",
+              "label": "Hours without data"
+            },
+            {
+              "columnId": "Frequency",
+              "label": "Cadence"
+            },
+            {
+              "columnId": "MBWindow",
+              "label": "MB in the window"
+            },
+            {
+              "columnId": "MBPrevious",
+              "label": "MB in the previous window"
+            },
+            {
+              "columnId": "ChangePct",
+              "label": "Change (%)"
+            },
+            {
+              "columnId": "FirstData",
+              "label": "First data in history"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 1,
+      "name": "section-connectors",
+      "content": {
+        "json": "## 2. Sentinel connectors\nStatus of each connector's last attempt according to `SentinelHealth`, cross-checked with the data that actually lands in its destination table."
+      }
+    },
+    {
+      "type": 3,
+      "name": "connector-kpis",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "Connectors summary",
+        "query": "let WindowDays = {Window};\nlet FreshnessHours = {Freshness};\nlet DropPct = {VolumeDrop};\nlet UsageByTable = materialize(Usage\n    | where TimeGenerated {TimeRange}\n    | summarize FirstSeen=min(StartTime), LastSeen=max(StartTime), ActiveHours=dcount(StartTime), MBWindow=sumif(Quantity,StartTime >= ago(WindowDays * 1d)), MBPrevious=sumif(Quantity,StartTime >= ago(2 * WindowDays * 1d) and StartTime < ago(WindowDays * 1d)) by TableName=DataType);\nlet TableStates = UsageByTable\n    | extend Cadence=iff(ActiveHours >= 3,(LastSeen - FirstSeen) / 1h / (ActiveHours - 1),0.0)\n    | extend HoursSince=max_of(tolong((now() - (LastSeen + 1h)) / 1h),tolong(0))\n    | extend Tolerance=max_of(todouble(FreshnessHours),2.5 * Cadence), SilentLimit=max_of(todouble(WindowDays * 24),2.5 * Cadence)\n    | extend Code=case(HoursSince > SilentLimit,1,HoursSince > Tolerance,2,FirstSeen >= ago(2 * WindowDays * 1d),4,MBPrevious >= 0.01 and MBWindow < MBPrevious * (1 - DropPct / 100.0),3,5)\n    | extend ChangePct=iff(MBPrevious > 0,round(100.0 * (MBWindow - MBPrevious) / MBPrevious,0),real(null))\n    | extend Frequency=case(ActiveHours < 3,'Sporadic',Cadence <= 3,'Continuous',Cadence <= 36,'Daily',Cadence <= 240,'Weekly','Sporadic');\nlet Connectors = union isfuzzy=true\n    (SentinelHealth\n    | where TimeGenerated {TimeRange} and SentinelResourceType =~ 'Data connector'\n    | extend InWindow=TimeGenerated >= ago(WindowDays * 1d), Destination=tostring(ExtendedProperties.DestinationTable), FailureTime=iff(Status =~ 'Failure',TimeGenerated,datetime(null)), SuccessTime=iff(Status =~ 'Success',TimeGenerated,datetime(null))\n    | summarize Checks=countif(InWindow), Failures=countif(InWindow and Status =~ 'Failure'), LastEvent=max(TimeGenerated), LastSuccess=max(SuccessTime), arg_max(FailureTime,Description), Destination=take_anyif(Destination,isnotempty(Destination)), ConnectorKind=take_any(SentinelResourceKind) by Connector=SentinelResourceName\n    | extend LastFailure=FailureTime),\n    (datatable(Connector:string, ConnectorKind:string, Destination:string, Checks:long, Failures:long, LastEvent:datetime, LastSuccess:datetime, LastFailure:datetime, FailureTime:datetime, Description:string)[])\n    | extend Key=tolower(Destination)\n    | lookup kind=leftouter (TableStates | project Key=tolower(TableName), DestinationCode=Code, DestinationHoursSince=HoursSince, DestinationMB=MBWindow) on Key\n    | extend HoursSinceEvent=max_of(tolong((now() - LastEvent) / 1h),tolong(0))\n    | extend DestinationNoData=isnotempty(Destination) and (isnull(DestinationCode) or DestinationCode in (1,2))\n    | extend Code=case(Failures > 0 and (isnull(LastSuccess) or LastSuccess < LastFailure),1,Failures > 0,2,HoursSinceEvent > FreshnessHours,3,DestinationNoData,4,5)\n    | extend State=case(Code == 1,'❌ Failing',Code == 2,'⚠️ Intermittent',Code == 3,'⚠️ No health events',Code == 4,'⚠️ No data in destination','✅ Healthy')\n    | extend Message=case(Code in (1,2),substring(Description,0,160),Code == 3,strcat('No SentinelHealth events for this connector in the last ',HoursSinceEvent,' h'),Code == 4,strcat('No errors, but table ',Destination,iff(isnull(DestinationHoursSince),' has no data in the history',strcat(' has received no data for ',DestinationHoursSince,' h'))),'');\nConnectors\n| summarize Total=count(), Healthy=countif(Code == 5), Warnings=countif(Code in (2,3,4)), Failing=countif(Code == 1)\n| extend Tiles=pack_array(pack('Metric','Connectors with health events','Value',Total),pack('Metric','✅ Healthy','Value',Healthy),pack('Metric','⚠️ Warnings','Value',Warnings),pack('Metric','❌ Failing','Value',Failing))\n| mv-expand Tiles\n| project Metric=tostring(Tiles.Metric), Value=toreal(Tiles.Value)",
+        "size": 0,
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "{Workspace}"
+        ],
+        "visualization": "tiles",
+        "noDataMessage": "No records for the current scope. Check the workspace and the history.",
+        "tileSettings": {
+          "showBorder": false,
+          "titleContent": {
+            "columnMatch": "Metric",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Value",
+            "formatter": 12,
+            "formatOptions": {
+              "palette": "auto"
+            },
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": 3,
+      "name": "connectors",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "Sentinel connectors (SentinelHealth) and their destination table",
+        "query": "let WindowDays = {Window};\nlet FreshnessHours = {Freshness};\nlet DropPct = {VolumeDrop};\nlet UsageByTable = materialize(Usage\n    | where TimeGenerated {TimeRange}\n    | summarize FirstSeen=min(StartTime), LastSeen=max(StartTime), ActiveHours=dcount(StartTime), MBWindow=sumif(Quantity,StartTime >= ago(WindowDays * 1d)), MBPrevious=sumif(Quantity,StartTime >= ago(2 * WindowDays * 1d) and StartTime < ago(WindowDays * 1d)) by TableName=DataType);\nlet TableStates = UsageByTable\n    | extend Cadence=iff(ActiveHours >= 3,(LastSeen - FirstSeen) / 1h / (ActiveHours - 1),0.0)\n    | extend HoursSince=max_of(tolong((now() - (LastSeen + 1h)) / 1h),tolong(0))\n    | extend Tolerance=max_of(todouble(FreshnessHours),2.5 * Cadence), SilentLimit=max_of(todouble(WindowDays * 24),2.5 * Cadence)\n    | extend Code=case(HoursSince > SilentLimit,1,HoursSince > Tolerance,2,FirstSeen >= ago(2 * WindowDays * 1d),4,MBPrevious >= 0.01 and MBWindow < MBPrevious * (1 - DropPct / 100.0),3,5)\n    | extend ChangePct=iff(MBPrevious > 0,round(100.0 * (MBWindow - MBPrevious) / MBPrevious,0),real(null))\n    | extend Frequency=case(ActiveHours < 3,'Sporadic',Cadence <= 3,'Continuous',Cadence <= 36,'Daily',Cadence <= 240,'Weekly','Sporadic');\nlet Connectors = union isfuzzy=true\n    (SentinelHealth\n    | where TimeGenerated {TimeRange} and SentinelResourceType =~ 'Data connector'\n    | extend InWindow=TimeGenerated >= ago(WindowDays * 1d), Destination=tostring(ExtendedProperties.DestinationTable), FailureTime=iff(Status =~ 'Failure',TimeGenerated,datetime(null)), SuccessTime=iff(Status =~ 'Success',TimeGenerated,datetime(null))\n    | summarize Checks=countif(InWindow), Failures=countif(InWindow and Status =~ 'Failure'), LastEvent=max(TimeGenerated), LastSuccess=max(SuccessTime), arg_max(FailureTime,Description), Destination=take_anyif(Destination,isnotempty(Destination)), ConnectorKind=take_any(SentinelResourceKind) by Connector=SentinelResourceName\n    | extend LastFailure=FailureTime),\n    (datatable(Connector:string, ConnectorKind:string, Destination:string, Checks:long, Failures:long, LastEvent:datetime, LastSuccess:datetime, LastFailure:datetime, FailureTime:datetime, Description:string)[])\n    | extend Key=tolower(Destination)\n    | lookup kind=leftouter (TableStates | project Key=tolower(TableName), DestinationCode=Code, DestinationHoursSince=HoursSince, DestinationMB=MBWindow) on Key\n    | extend HoursSinceEvent=max_of(tolong((now() - LastEvent) / 1h),tolong(0))\n    | extend DestinationNoData=isnotempty(Destination) and (isnull(DestinationCode) or DestinationCode in (1,2))\n    | extend Code=case(Failures > 0 and (isnull(LastSuccess) or LastSuccess < LastFailure),1,Failures > 0,2,HoursSinceEvent > FreshnessHours,3,DestinationNoData,4,5)\n    | extend State=case(Code == 1,'❌ Failing',Code == 2,'⚠️ Intermittent',Code == 3,'⚠️ No health events',Code == 4,'⚠️ No data in destination','✅ Healthy')\n    | extend Message=case(Code in (1,2),substring(Description,0,160),Code == 3,strcat('No SentinelHealth events for this connector in the last ',HoursSinceEvent,' h'),Code == 4,strcat('No errors, but table ',Destination,iff(isnull(DestinationHoursSince),' has no data in the history',strcat(' has received no data for ',DestinationHoursSince,' h'))),'');\nConnectors\n| where '{Show}' == 'All' or Code <= 4\n| order by Code asc, Failures desc, Connector asc\n| take 2000\n| project State, Connector, ConnectorKind, Destination, Checks, Failures, LastSuccess=format_datetime(LastSuccess,'yyyy-MM-dd HH:mm'), LastFailure=format_datetime(LastFailure,'yyyy-MM-dd HH:mm'), DestinationHoursSince, DestinationMB=iff(DestinationMB < 1,round(DestinationMB,3),round(DestinationMB,1)), Message",
+        "size": 0,
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "{Workspace}"
+        ],
+        "visualization": "table",
+        "noDataMessage": "ℹ️ SentinelHealth has no connector events in the history. Turn on health monitoring in Sentinel (Configuration > Settings > Auditing and health monitoring); also, only some connectors report.",
+        "gridSettings": {
+          "filter": true,
+          "formatters": [
+            {
+              "columnMatch": "State",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "✅",
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "⚠️",
+                    "representation": "orange",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "❌",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "🆕",
+                    "representation": "blue",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "gray",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "28ch"
+              }
+            },
+            {
+              "columnMatch": "Connector",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "50ch"
+              }
+            },
+            {
+              "columnMatch": "ConnectorKind",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "30ch"
+              }
+            },
+            {
+              "columnMatch": "Destination",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "30ch"
+              }
+            },
+            {
+              "columnMatch": "Failures",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": ">",
+                    "thresholdValue": "0",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "10ch"
+              }
+            },
+            {
+              "columnMatch": "Message",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "80ch"
+              }
+            }
+          ],
+          "labelSettings": [
+            {
+              "columnId": "ConnectorKind",
+              "label": "Connector kind"
+            },
+            {
+              "columnId": "Destination",
+              "label": "Destination table"
+            },
+            {
+              "columnId": "Checks",
+              "label": "Health events (window)"
+            },
+            {
+              "columnId": "Failures",
+              "label": "Failures (window)"
+            },
+            {
+              "columnId": "LastSuccess",
+              "label": "Last success (UTC)"
+            },
+            {
+              "columnId": "LastFailure",
+              "label": "Last failure (UTC)"
+            },
+            {
+              "columnId": "DestinationHoursSince",
+              "label": "Hours without data in destination"
+            },
+            {
+              "columnId": "DestinationMB",
+              "label": "MB in destination (window)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 1,
+      "name": "section-agents",
+      "content": {
+        "json": "## 3. Agents\nLast heartbeat of each computer with the Azure Monitor Agent (AMA) or the Log Analytics agent (MMA)."
+      }
+    },
+    {
+      "type": 3,
+      "name": "agent-kpis",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "Agents summary",
+        "query": "let FreshnessHours = {Freshness};\nlet Agents = union isfuzzy=true\n    (Heartbeat\n    | where TimeGenerated {TimeRange}\n    | summarize arg_max(TimeGenerated,Category,OSType,Version), Heartbeats=count() by Machine=Computer\n    | project Machine, LastHeartbeat=TimeGenerated, Agent=Category, OS=OSType, Version, Heartbeats),\n    (datatable(Machine:string, LastHeartbeat:datetime, Agent:string, OS:string, Version:string, Heartbeats:long)[])\n    | extend MinutesSince=max_of(tolong((now() - LastHeartbeat) / 1m),tolong(0))\n    | extend Code=case(MinutesSince <= 15,3,MinutesSince <= FreshnessHours * 60,2,1)\n    | extend State=case(Code == 1,'❌ No heartbeat',Code == 2,'⚠️ Late heartbeat','✅ Active');\nAgents\n| summarize Total=count(), Active=countif(Code == 3), Late=countif(Code == 2), NoHeartbeat=countif(Code == 1)\n| extend Tiles=pack_array(pack('Metric','Computers with an agent','Value',Total),pack('Metric','✅ Active (heartbeat in the last 15 min)','Value',Active),pack('Metric','⚠️ Late heartbeat','Value',Late),pack('Metric','❌ No heartbeat ({Freshness} h or more)','Value',NoHeartbeat))\n| mv-expand Tiles\n| project Metric=tostring(Tiles.Metric), Value=toreal(Tiles.Value)",
+        "size": 0,
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "{Workspace}"
+        ],
+        "visualization": "tiles",
+        "noDataMessage": "No records for the current scope. Check the workspace and the history.",
+        "tileSettings": {
+          "showBorder": false,
+          "titleContent": {
+            "columnMatch": "Metric",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Value",
+            "formatter": 12,
+            "formatOptions": {
+              "palette": "auto"
+            },
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": 3,
+      "name": "agents",
+      "content": {
+        "version": "KqlItem/1.0",
+        "title": "Azure Monitor / Log Analytics agents (Heartbeat)",
+        "query": "let FreshnessHours = {Freshness};\nlet Agents = union isfuzzy=true\n    (Heartbeat\n    | where TimeGenerated {TimeRange}\n    | summarize arg_max(TimeGenerated,Category,OSType,Version), Heartbeats=count() by Machine=Computer\n    | project Machine, LastHeartbeat=TimeGenerated, Agent=Category, OS=OSType, Version, Heartbeats),\n    (datatable(Machine:string, LastHeartbeat:datetime, Agent:string, OS:string, Version:string, Heartbeats:long)[])\n    | extend MinutesSince=max_of(tolong((now() - LastHeartbeat) / 1m),tolong(0))\n    | extend Code=case(MinutesSince <= 15,3,MinutesSince <= FreshnessHours * 60,2,1)\n    | extend State=case(Code == 1,'❌ No heartbeat',Code == 2,'⚠️ Late heartbeat','✅ Active');\nAgents\n| where '{Show}' == 'All' or Code <= 2\n| order by Code asc, MinutesSince desc, Machine asc\n| take 2000\n| project State, Machine, Agent, OS, Version, LastHeartbeat=format_datetime(LastHeartbeat,'yyyy-MM-dd HH:mm'), HoursSince=round(MinutesSince / 60.0,1), Heartbeats",
+        "size": 0,
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "{Workspace}"
+        ],
+        "visualization": "table",
+        "noDataMessage": "ℹ️ No Heartbeat records in this workspace and history: it is not receiving data from agents (AMA or MMA).",
+        "gridSettings": {
+          "filter": true,
+          "formatters": [
+            {
+              "columnMatch": "State",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "✅",
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "⚠️",
+                    "representation": "orange",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "❌",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "startsWith",
+                    "thresholdValue": "🆕",
+                    "representation": "blue",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "thresholdValue": null,
+                    "representation": "gray",
+                    "text": "{0}{1}"
+                  }
+                ],
+                "customColumnWidthSetting": "24ch"
+              }
+            },
+            {
+              "columnMatch": "Machine",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "44ch"
+              }
+            },
+            {
+              "columnMatch": "Agent",
+              "formatter": 1,
+              "formatOptions": {
+                "customColumnWidthSetting": "24ch"
+              }
+            }
+          ],
+          "labelSettings": [
+            {
+              "columnId": "Machine",
+              "label": "Computer"
+            },
+            {
+              "columnId": "OS",
+              "label": "OS"
+            },
+            {
+              "columnId": "LastHeartbeat",
+              "label": "Last heartbeat (UTC)"
+            },
+            {
+              "columnId": "HoursSince",
+              "label": "Hours without heartbeat"
+            },
+            {
+              "columnId": "Heartbeats",
+              "label": "Heartbeats in history"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 1,
+      "name": "notes",
+      "content": {
+        "json": "## How to read it and limits\n- **Tables**: computed from `Usage`, which summarizes volume per hour and table (billable or not). It takes between 1 and 3 hours to reflect new data and has one-hour granularity; that's why the freshness threshold starts at 3 hours.\n- **Cadence**: to avoid warnings on tables with periodic ingestion, the freshness threshold is stretched to 2.5 times each table's usual interval (*Daily*, *Weekly*...). Tables that only see activity during business hours may warn on weekends: raise the freshness threshold to 72 hours.\n- **Volume**: compares the current window with the previous one of the same length. New tables (first data within the last two windows) and tables with less than 10 KB in the previous window are not compared.\n- **Tables that never sent data** don't show up in `Usage`: list them under *required tables* so they get flagged as ❌ Expected, no data.\n- **Source**: inferred from the table name (Entra ID, Defender XDR, Microsoft 365, AWS, GCP...). `_CL` tables are grouped separately and anything that doesn't match shows as *Other*.\n- **Connectors**: only those that write to `SentinelHealth` report (requires turning on *Auditing and health monitoring*). A connector in *No data in destination* answers without errors but its table gets no data: that's normal for sources that only log when they find something.\n- **Agents**: decommissioned computers keep showing as *No heartbeat* until their last heartbeat falls out of the history.\n- **Notifications**: this workbook doesn't alert on its own. To get alerts, turn the same logic into an analytics rule or a log search alert.\n- **More analysis**: the *Data collection health monitoring* template in the Sentinel Content hub adds ingestion latency and anomaly detection.\n- **Limits**: current snapshot, times in UTC, up to 2000 rows per list and only what your account can see in the workspace."
+      }
+    }
+  ],
+  "isLocked": true,
+  "fallbackResourceIds": [
+    "Azure Monitor"
+  ]
+}
