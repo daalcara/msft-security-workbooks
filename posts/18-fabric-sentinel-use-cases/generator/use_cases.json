@@ -1,0 +1,1749 @@
+{
+  "meta": {
+    "title": "Microsoft Fabric + Microsoft Sentinel: 42 use cases",
+    "snapshot": "Research snapshot from public sources (Microsoft Learn, Tech Community, GitHub and community blogs) as of November 2026. Many features are in preview and change fast: check the linked docs before you build anything.",
+    "trial_legend": {
+      "Yes": "Works on a Fabric trial capacity.",
+      "Partial": "Part of it works on a trial capacity, or it wasn't confirmed.",
+      "No": "Needs a paid capacity (F2+/P1+) or more than one tenant. Trials don't include Copilot, AI features (data agent, AI functions), Operations agent, Trusted Workspace Access, Private Link or CMK."
+    },
+    "scale_legend": {
+      "Effort / Value": "My rough estimate (Low, Medium, High) for a demo or lab environment.",
+      "Confidence": "High = backed by official docs; Medium = mix of official and community sources; Low = mostly one community source."
+    }
+  },
+  "themes": [
+    {
+      "letter": "A",
+      "name": "Closing the Fabric ↔ Sentinel loop",
+      "intro": "The usual flow is one-way: Sentinel → Fabric. These cases close the loop: push detections back to Sentinel, bring business data that isn't in the SIEM into the Sentinel lake, and let Fabric react on its own."
+    },
+    {
+      "letter": "B",
+      "name": "Data and telemetry",
+      "intro": "How more data, and more kinds of data, get into Fabric and how you query it: more mirrored tables, streaming, KQL straight over the workspace, historical exports and retro-hunting."
+    },
+    {
+      "letter": "C",
+      "name": "Real-time and dashboards",
+      "intro": "Things to show and SOC metrics: real-time dashboards for the CISO, operational KPIs, and detection and cost health."
+    },
+    {
+      "letter": "D",
+      "name": "Detection, ML and hunting",
+      "intro": "Scheduled detections as pipelines, anomalies with KQL and ML, vector search and synthetic data to rehearse with."
+    },
+    {
+      "letter": "E",
+      "name": "Graphs",
+      "intro": "Three ways to look at relationships between identities, IPs and apps, and you can compare them: Fabric Graph (GA), KQL graph semantics (transient, GA) and Sentinel custom graphs (preview)."
+    },
+    {
+      "letter": "F",
+      "name": "AI, agents and MCP",
+      "intro": "Agents that query security data, and agents you need to keep an eye on. Most of them need a paid capacity, so on a trial they're more for design or a recorded video than a live demo."
+    },
+    {
+      "letter": "G",
+      "name": "Fabric as an asset to protect",
+      "intro": "The biggest gap. Most projects use Fabric to watch other systems; here you watch Fabric itself: who exports, shares or changes things. There are no official rules for this; the drafts here are built on the official Fabric audit operation list."
+    },
+    {
+      "letter": "H",
+      "name": "Governance and multi-tenant",
+      "intro": "Access control on the data (OneLake security), the Purview and Defender layer, and the MSSP model."
+    }
+  ],
+  "cases": [
+    {
+      "id": "UC-01",
+      "theme": "A",
+      "title": "Send Fabric detections back to Sentinel (write-back)",
+      "status": "Standard API, not preview",
+      "trial": "Yes",
+      "effort": "Medium",
+      "value": "High",
+      "confidence": "High",
+      "recommended": true,
+      "what": "Detections you compute in a Fabric notebook (the notebook's detection table, anomalies, IOC matches) usually stay inside Fabric. This closes the loop: the notebook sends them to a Sentinel custom table (e.g. `FabricDetections_CL`) through the Logs Ingestion API, an analytics rule turns them into incidents with entities, and the SOC triages them like anything else. It's the exact pattern Sentinel's what's-new page mentions: use Fabric for custom analytics and publish the results back.",
+      "how": [
+        "App registration + DCE + DCR + `FabricDetections_CL` table (Analytics plan). Put the DCE and DCR in the same region as the Log Analytics workspace.",
+        "The notebook POSTs to the Logs Ingestion API. Keep the secret in Key Vault, never inside the notebook.",
+        "Analytics rule on the table with entity mapping → incident. Optional: trigger the notebook from Activator (UC-03)."
+      ],
+      "watch_out": [
+        "TLS 1.2 is mandatory. This API replaces the HTTP Data Collector API, which is deprecated.",
+        "Add thresholds and de-duplication before you create the rule, or you'll flood Sentinel with noisy incidents.",
+        "Cost: ingestion of a small Analytics table. It creates new resources (app, DCE, DCR).",
+        "The 'close the loop' idea also shows up in a community blog (learn.cloudpartner.fi, marked as draft on the page itself). The API and the Sentinel announcement are official."
+      ],
+      "sources": [
+        {
+          "title": "Learn: What's new in Microsoft Sentinel",
+          "url": "https://learn.microsoft.com/en-us/azure/sentinel/whats-new"
+        },
+        {
+          "title": "Learn: Logs Ingestion API overview",
+          "url": "https://learn.microsoft.com/en-us/azure/azure-monitor/logs/logs-ingestion-api-overview"
+        },
+        {
+          "title": "Learn: From Data Collector API to Logs Ingestion API (Fabric)",
+          "url": "https://learn.microsoft.com/en-us/fabric/data-engineering/data-collector-api-to-log-ingestion-api"
+        },
+        {
+          "title": "Tech Community: Sentinel data federation",
+          "url": "https://techcommunity.microsoft.com/blog/microsoftsentinelblog/microsoft-sentinel-data-federation-expand-visibility-while-preserving-governance/4511258"
+        },
+        {
+          "title": "learn.cloudpartner.fi: Sentinel, September 2026 (community blog)",
+          "url": "https://learn.cloudpartner.fi/posts/microsoft-sentinel-september-2026-data-lake-soc-project-perception"
+        }
+      ]
+    },
+    {
+      "id": "UC-02",
+      "theme": "A",
+      "title": "Federate a Fabric lakehouse (HR, CMDB, vulnerabilities) into the Sentinel lake",
+      "status": "Preview",
+      "trial": "Partial",
+      "effort": "Medium",
+      "value": "High",
+      "confidence": "High",
+      "recommended": true,
+      "what": "The other direction: instead of copying Sentinel data into Fabric, Sentinel reads a Fabric lakehouse (Delta) in place. You put business data that isn't in the SIEM into Fabric (employees, leavers, critical assets, vulnerabilities) and join it with `SigninLogs` from KQL or from lake notebooks. A KQL job can materialize the join into an Analytics `_KQL_CL` table so you can put a rule on top.",
+      "how": [
+        "Star example: `SigninLogs` × `hr_employees` → sign-ins from leavers or VIPs.",
+        "Federation connector to the lakehouse (tables show up as `<table>_<instance>` and are read-only).",
+        "Scheduled KQL job → `_KQL_CL` table (if the federated table has no `TimeGenerated`, create it in the output) → analytics rule.",
+        "Fabric-only variant, without federation: Spark or Eventhouse following the `monitor-cross-domain-fabric` pattern."
+      ],
+      "watch_out": [
+        "Fabric requirements: public source (no private endpoints), Delta parquet, schema-enabled lakehouse, tenant settings 'External data sharing' and 'Service principals can call Fabric public APIs', the `msg-resources-<guid>` identity as workspace Member, and no outbound access protection.",
+        "Limits: 100 tables per connection and 100 connectors; instances can't be edited; up to 15 min latency in KQL and up to 24 h the first time in notebooks.",
+        "Federated tables are read-only. Lake queries are pay-as-you-go.",
+        "Cross-region behaviour (Sentinel and Fabric in different regions) isn't documented: test it before you promise it.",
+        "Trial: partial. Check first that you're allowed to turn on those tenant settings."
+      ],
+      "sources": [
+        {
+          "title": "Learn: Data federation overview",
+          "url": "https://learn.microsoft.com/en-us/azure/sentinel/datalake/data-federation-overview"
+        },
+        {
+          "title": "Learn: Set up data federation",
+          "url": "https://learn.microsoft.com/en-us/azure/sentinel/datalake/data-federation-setup"
+        },
+        {
+          "title": "Learn: Using data federation",
+          "url": "https://learn.microsoft.com/en-us/azure/sentinel/datalake/using-data-federation"
+        },
+        {
+          "title": "Learn: KQL jobs",
+          "url": "https://learn.microsoft.com/en-us/azure/sentinel/datalake/kql-jobs"
+        },
+        {
+          "title": "Learn: Monitor cross-domain with Fabric",
+          "url": "https://learn.microsoft.com/en-us/azure/azure-monitor/fundamentals/monitor-cross-domain-fabric"
+        },
+        {
+          "title": "Tech Community: Sentinel data federation",
+          "url": "https://techcommunity.microsoft.com/blog/microsoftsentinelblog/microsoft-sentinel-data-federation-expand-visibility-while-preserving-governance/4511258"
+        }
+      ]
+    },
+    {
+      "id": "UC-03",
+      "theme": "A",
+      "title": "Activator runs a notebook, pipeline, UDF or Power Automate flow (notebooks as playbooks)",
+      "status": "GA; passing parameters and publishing business events: Preview",
+      "trial": "Yes",
+      "effort": "Low–Medium",
+      "value": "High",
+      "confidence": "High–Medium",
+      "recommended": true,
+      "what": "An Activator alert that only sends an email is a waste. Activator can also run a notebook, a pipeline, a Spark job definition, a User Data Function or a Power Automate flow. That way the notebook becomes a playbook: it enriches the IOC, writes back to Sentinel (UC-01) or posts to Teams.",
+      "how": [
+        "Activator rule on your IOC-matches table (like the one in post 16) → 'Run notebook' action instead of email.",
+        "The notebook enriches the IOC and calls the Logs Ingestion API (UC-01) or a Teams webhook.",
+        "For a demo, add a test IOC that matches by hand; a quiet lab usually has zero matches."
+      ],
+      "watch_out": [
+        "Passing parameters to the action and publishing business events are in preview.",
+        "The 'Copy job' action doesn't take parameters.",
+        "I couldn't confirm that the User Data Function target works on a trial capacity."
+      ],
+      "sources": [
+        {
+          "title": "Learn: Activator rule actions",
+          "url": "https://learn.microsoft.com/en-us/fabric/real-time-intelligence/data-activator/rule-actions"
+        },
+        {
+          "title": "Learn: Activator triggers Fabric items",
+          "url": "https://learn.microsoft.com/en-us/fabric/real-time-intelligence/data-activator/activator-trigger-fabric-items"
+        }
+      ]
+    },
+    {
+      "id": "UC-04",
+      "theme": "A",
+      "title": "Defender's Playbook Generator runs Fabric jobs",
+      "status": "Preview (integration profiles)",
+      "trial": "Partial",
+      "effort": "Medium",
+      "value": "Medium",
+      "confidence": "Medium",
+      "recommended": false,
+      "what": "The AI-generated playbooks in the Defender portal are Python code that can call APIs through 'integration profiles'. One of those APIs can be Fabric's, to run a notebook or pipeline on demand when an incident fires.",
+      "how": [
+        "Integration profile for the Fabric API: `POST /v1/workspaces/{ws}/items/{id}/jobs/{type}/instances` (returns 202 with a Location header).",
+        "URBAC roles needed: 'Automation Playbooks' and 'Integration'.",
+        "The playbook is Python with no external libraries."
+      ],
+      "watch_out": [
+        "Limits: 100 playbooks, 5,000 lines, 10 min runtime, 500 profiles and 8 million AI tokens per day.",
+        "There's no official Fabric example: it's two docs put together, untested."
+      ],
+      "sources": [
+        {
+          "title": "Learn: Generate playbooks (Defender)",
+          "url": "https://learn.microsoft.com/en-us/defender-xdr/siem-defender-generate-playbooks"
+        },
+        {
+          "title": "Learn: Generate a playbook (Sentinel)",
+          "url": "https://learn.microsoft.com/en-us/azure/sentinel/automation/generate-playbook"
+        },
+        {
+          "title": "Learn: Automation integrations",
+          "url": "https://learn.microsoft.com/en-us/defender-xdr/siem-defender-automation-integrations"
+        },
+        {
+          "title": "Learn: Fabric REST API, run on-demand item job",
+          "url": "https://learn.microsoft.com/en-us/rest/api/fabric/core/job-scheduler/run-on-demand-item-job"
+        }
+      ]
+    },
+    {
+      "id": "UC-05",
+      "theme": "A",
+      "title": "Upload curated IOCs from Fabric to Sentinel (STIX API)",
+      "status": "Preview",
+      "trial": "Yes",
+      "effort": "Low–Medium",
+      "value": "Medium",
+      "confidence": "Medium",
+      "recommended": false,
+      "what": "Post 16 pulled ~21k IOCs from 5 public feeds and matched them in Fabric. Instead of keeping the result there, upload only the scored subset to Sentinel as STIX objects so the native TI rules can use it.",
+      "how": [
+        "Notebook: filter or score the IOCs (highest confidence, or the ones that show up in your telemetry) → STIX objects with `validUntil`.",
+        "`POST https://api.ti.sentinel.azure.com/workspaces/{id}/threat-intelligence-stix-objects:upload?api-version=2024-02-01-preview`.",
+        "Check the result in `ThreatIntelIndicators` / `ThreatIntelObjects`."
+      ],
+      "watch_out": [
+        "Upload a subset with an expiry date, not all 21k: TI ingestion cost wasn't verified.",
+        "The old indicator upload API is deprecated and `ThreatIntelligenceIndicator` is moving to `ThreatIntelIndicators`.",
+        "It's preview."
+      ],
+      "sources": [
+        {
+          "title": "Learn: STIX objects upload API",
+          "url": "https://learn.microsoft.com/en-us/azure/sentinel/stix-objects-api"
+        }
+      ]
+    },
+    {
+      "id": "UC-06",
+      "theme": "B",
+      "title": "Mirror more than the basic tables and use external_table() with query acceleration",
+      "status": "Preview (mirror)",
+      "trial": "Yes",
+      "effort": "Low",
+      "value": "High",
+      "confidence": "High",
+      "recommended": false,
+      "what": "A typical first mirror has a dozen identity and Azure tables. The mirror supports around 500: adding `SecurityIncident`, `SecurityAlert`, `IdentityInfo`, `AADUserRiskEvents`, `BehaviorAnalytics` and `Anomalies` unlocks most of the community use cases (KPIs, UEBA, dashboards). In an Eventhouse you query them with `external_table()` and can accelerate them (query acceleration, 30-day hot cache).",
+      "how": [
+        "Turn on the missing sources (UEBA, Entra ID Protection, etc.) and add the tables to the mirror item; each one shows up as a shortcut in your lakehouse.",
+        "Eventhouse: `external_table('SecurityIncident')` and query acceleration for the tables you hit the most."
+      ],
+      "watch_out": [
+        "I didn't verify whether `SecurityIncident` and `SecurityAlert` can be mirrored: the wizard tells you. If not, query them live (UC-08).",
+        "`BehaviorAnalytics` and `Anomalies` need UEBA. Some Defender XDR tables only exist in Advanced Hunting, not in Log Analytics.",
+        "Acceleration uses the capacity's SSD storage: keep an eye on it.",
+        "The mirror is still in preview."
+      ],
+      "sources": [
+        {
+          "title": "Learn: Mirrored Azure Monitor",
+          "url": "https://learn.microsoft.com/en-us/fabric/mirroring/catalog-mirroring/azure-monitor"
+        },
+        {
+          "title": "Learn: Query acceleration overview",
+          "url": "https://learn.microsoft.com/en-us/fabric/real-time-intelligence/query-acceleration-overview"
+        },
+        {
+          "title": "GitHub: davidalonsod/Dalonso-Security-Repo (Fabric_Sentinel)",
+          "url": "https://github.com/davidalonsod/Dalonso-Security-Repo/tree/main/Fabric_Sentinel"
+        }
+      ]
+    },
+    {
+      "id": "UC-07",
+      "theme": "B",
+      "title": "Streaming through Event Hubs / Eventstream into an Eventhouse (+ Activator)",
+      "status": "GA",
+      "trial": "Yes",
+      "effort": "Medium",
+      "value": "Medium",
+      "confidence": "High",
+      "recommended": false,
+      "what": "The near-real-time path: logs leave Log Analytics (or Defender XDR) to an Event Hub, an Eventstream lands them in an Eventhouse, and Activator can react in seconds without waiting for the mirror.",
+      "how": [
+        "Option 1: Log Analytics data export, with one `am-<table>` Event Hub per table (same region).",
+        "Option 2: Defender XDR Streaming API to an Event Hub.",
+        "Option 3: the Real-Time hub 'Azure diagnostics' source (works on trial; I didn't check whether it covers Entra logs)."
+      ],
+      "watch_out": [
+        "You pay ingestion twice, and Event Hubs Standard is billed.",
+        "OneLake availability: 5 min to 3 h latency and, while it's on, it blocks RLS and purges."
+      ],
+      "sources": [
+        {
+          "title": "Learn: Log Analytics data export",
+          "url": "https://learn.microsoft.com/en-us/azure/azure-monitor/logs/logs-data-export"
+        },
+        {
+          "title": "Learn: Defender XDR streaming API to Event Hubs",
+          "url": "https://learn.microsoft.com/en-us/defender-xdr/streaming-api-event-hub"
+        },
+        {
+          "title": "Learn: Eventstream Azure Event Hubs source",
+          "url": "https://learn.microsoft.com/en-us/fabric/real-time-intelligence/event-streams/add-source-azure-event-hubs"
+        },
+        {
+          "title": "Learn: Real-Time hub Azure diagnostics source",
+          "url": "https://learn.microsoft.com/en-us/fabric/real-time-hub/add-source-azure-diagnostic-logs-metrics"
+        },
+        {
+          "title": "Learn: Eventhouse OneLake availability",
+          "url": "https://learn.microsoft.com/en-us/fabric/real-time-intelligence/event-house-onelake-availability"
+        }
+      ]
+    },
+    {
+      "id": "UC-08",
+      "theme": "B",
+      "title": "KQL queryset over the Log Analytics workspace and adx()",
+      "status": "GA",
+      "trial": "Yes",
+      "effort": "Low",
+      "value": "Medium",
+      "confidence": "High",
+      "recommended": false,
+      "what": "In Fabric you can add the Log Analytics workspace as a source of a KQL queryset and join it with the Eventhouse using `adx()`. Handy to query live what the mirror doesn't have yet (`SecurityIncident`, `SecurityAlert`) and (my inference) to check whether the mirror is lagging.",
+      "how": [
+        "Connection in a KQL queryset with the URI `https://ade.loganalytics.io/subscriptions/<sub>/resourcegroups/<rg>/providers/microsoft.operationalinsights/workspaces/<ws>`.",
+        "Live query on `SecurityIncident` and `SecurityAlert`; compare counts with the mirrored copy."
+      ],
+      "watch_out": [
+        "`adx()` is read and `.show` only; no IP restrictions or Private Link, database names are case-sensitive, joins need `hint.remote` and `mv-expand` is capped at 2,000 records."
+      ],
+      "sources": [
+        {
+          "title": "Learn: KQL queryset",
+          "url": "https://learn.microsoft.com/en-us/fabric/real-time-intelligence/kusto-query-set"
+        },
+        {
+          "title": "Learn: Azure Monitor data explorer proxy",
+          "url": "https://learn.microsoft.com/en-us/azure/azure-monitor/logs/azure-monitor-data-explorer-proxy"
+        }
+      ]
+    },
+    {
+      "id": "UC-09",
+      "theme": "B",
+      "title": "Log Analytics export job + ADLS shortcut (backfill and evidence)",
+      "status": "Preview",
+      "trial": "Partial",
+      "effort": "Medium",
+      "value": "Medium",
+      "confidence": "High",
+      "recommended": false,
+      "what": "The mirror only brings new data, no backfill. For history, or to keep evidence from an incident, the export job dumps a Log Analytics table to Parquet in ADLS Gen2, and you link it into OneLake with a shortcut.",
+      "how": [
+        "REST only: one table per job, KQL filter, hourly folders, gzip Parquet and up to 1 year back.",
+        "ADLS with HNS in the SAME region as the Log Analytics workspace; the workspace managed identity needs Storage Blob Data Contributor.",
+        "ADLS shortcut in your lakehouse."
+      ],
+      "watch_out": [
+        "Limits: 7-day timeout and 5 concurrent jobs; Analytics/Basic plans only (no Auxiliary); no Private Link or NSP.",
+        "Per the docs, the `jobs/export/action` permission is in Log Analytics Reader, not Contributor or Owner.",
+        "It creates a new storage resource. Reading it from a capacity in another region can cost egress.",
+        "For evidence: SHA-256 hashes, manifests and legal hold."
+      ],
+      "sources": [
+        {
+          "title": "Learn: Export job",
+          "url": "https://learn.microsoft.com/en-us/azure/azure-monitor/logs/export-job"
+        },
+        {
+          "title": "Learn: Create an ADLS shortcut",
+          "url": "https://learn.microsoft.com/en-us/fabric/onelake/create-adls-shortcut"
+        },
+        {
+          "title": "Tech Community: Log Analytics export job",
+          "url": "https://techcommunity.microsoft.com/blog/azureobservabilityblog/export-historical-data-from-log-analytics-workspace-with-export-job-preview/4532425"
+        }
+      ]
+    },
+    {
+      "id": "UC-10",
+      "theme": "B",
+      "title": "Retro-hunting in the Sentinel lake with the official notebook",
+      "status": "Preview",
+      "trial": "Yes",
+      "effort": "Low",
+      "value": "Medium",
+      "confidence": "High",
+      "recommended": false,
+      "what": "`Azure-Sentinel-Notebooks` ships `sentinel-lake-notebooks/retroactive-hunting-notebook` (MIT): it matches `ThreatIntelIndicators` against 14 to 365 days of sign-ins and writes `RetroThreatMatchResults_SPRK_CL`, which you can alert on. Same idea as the IOC matching in post 16, but inside the Sentinel lake and without Fabric (so the trial doesn't matter).",
+      "how": [
+        "Open the notebook in VS Code (Sentinel extension) against the lake.",
+        "Set the window (14–365 days), run it and check `RetroThreatMatchResults_SPRK_CL`."
+      ],
+      "watch_out": [
+        "Lake meters: storage per GB (6:1 compression), query per GB scanned and 'advanced insights' per compute hour (12/32/80 vCores). No CMK.",
+        "Expect an empty result in a lab with no real attacks."
+      ],
+      "sources": [
+        {
+          "title": "GitHub: Azure/Azure-Sentinel-Notebooks",
+          "url": "https://github.com/Azure/Azure-Sentinel-Notebooks"
+        },
+        {
+          "title": "Learn: Sentinel lake notebooks",
+          "url": "https://learn.microsoft.com/en-us/azure/sentinel/datalake/notebooks"
+        },
+        {
+          "title": "Learn: Sentinel data lake overview",
+          "url": "https://learn.microsoft.com/en-us/azure/sentinel/datalake/sentinel-lake-overview"
+        }
+      ]
+    },
+    {
+      "id": "UC-11",
+      "theme": "C",
+      "title": "Real-time dashboards for the CISO on your own Eventhouse + PBIP report",
+      "status": "GA",
+      "trial": "Yes",
+      "effort": "Medium",
+      "value": "High",
+      "confidence": "Medium",
+      "recommended": true,
+      "what": "A Real-Time Dashboard with identity and alert KPIs on a dedicated Eventhouse (with query acceleration), plus a Power BI report in PBIP format (TMDL with the Kusto connector) so you can version it in git. A community lab has five dashboards (~200 tiles); with identity and Azure tables you can reuse the CISO, Identity, Alerts/Behaviors and Apps & Identity ones.",
+      "how": [
+        "Dedicated Eventhouse + `external_table()` (UC-06).",
+        "Sharing with executives: ADX cloud connection (OAuth, Organizational privacy, editor's identity). The exec is User on the connection and Viewer on the dashboard; 5-minute cache.",
+        "PBIP report with the Kusto connector."
+      ],
+      "watch_out": [
+        "Everyone sees the same data (editor's identity), the cluster URI must match exactly and unused connections expire after 90 days.",
+        "Copilot in tiles isn't available on a trial.",
+        "You can't embed it in a Power BI tab in Teams: use a Power BI report, a Website tab or a pinned post.",
+        "The lab dashboards use Defender tables (Email*, Device*) that may not be in your mirror.",
+        "The repo is a single-author project: use it as inspiration, not as a product."
+      ],
+      "sources": [
+        {
+          "title": "Learn: Create a Real-Time Dashboard",
+          "url": "https://learn.microsoft.com/en-us/fabric/real-time-intelligence/dashboard-real-time-create"
+        },
+        {
+          "title": "Learn: Query acceleration overview",
+          "url": "https://learn.microsoft.com/en-us/fabric/real-time-intelligence/query-acceleration-overview"
+        },
+        {
+          "title": "GitHub: davidalonsod/Dalonso-Security-Repo (Fabric_Sentinel)",
+          "url": "https://github.com/davidalonsod/Dalonso-Security-Repo/tree/main/Fabric_Sentinel"
+        },
+        {
+          "title": "Substack: Executive security dashboards in Fabric",
+          "url": "https://davidalonsodominguez.substack.com/p/executive-security-dashboards-in"
+        }
+      ]
+    },
+    {
+      "id": "UC-12",
+      "theme": "C",
+      "title": "SOC KPIs (MTTA, MTTR, true-positive rate) from SecurityIncident",
+      "status": "GA",
+      "trial": "Yes",
+      "effort": "Medium",
+      "value": "High",
+      "confidence": "Medium",
+      "recommended": false,
+      "what": "Time to acknowledge, time to close and true-positive rate per rule, computed with KQL over `SecurityIncident` (`arg_max(TimeGenerated, *) by IncidentNumber` to keep the latest version of each incident). It tells you which rules are just noise.",
+      "how": [
+        "Needs `SecurityIncident` in the mirror (UC-06, eligibility not verified), a live query with a queryset (UC-08), or a notebook.",
+        "Tiles for MTTA and MTTR, TP/FP per rule, and incidents by severity and over time."
+      ],
+      "watch_out": [
+        "A lab has almost no real incidents: combine it with UC-19 to get demo data.",
+        "The community repo `bs021558/Data-Processing-for-Sentinel-using-Fabric` is GPL-3.0 and hasn't been touched since early 2025: the mirror replaces it."
+      ],
+      "sources": [
+        {
+          "title": "Learn: Manage your SOC with incident metrics",
+          "url": "https://learn.microsoft.com/en-us/azure/sentinel/manage-soc-with-incident-metrics"
+        },
+        {
+          "title": "Learn: SecurityIncident table",
+          "url": "https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/securityincident"
+        },
+        {
+          "title": "GitHub: bs021558/Data-Processing-for-Sentinel-using-Fabric",
+          "url": "https://github.com/bs021558/Data-Processing-for-Sentinel-using-Fabric"
+        }
+      ]
+    },
+    {
+      "id": "UC-13",
+      "theme": "C",
+      "title": "Detection health, FinOps and tier simulation",
+      "status": "GA; Unified Data Management: Preview",
+      "trial": "Yes",
+      "effort": "Low–Medium",
+      "value": "Medium–High",
+      "confidence": "Medium",
+      "recommended": false,
+      "what": "With tables you probably already mirror (`Usage`, `SentinelHealth`, `SentinelAudit`, `AzureActivity`) you can build a panel of failing or disabled rules, ingestion spikes, forecasts (`series_decompose_forecast` and `_anomalies`) and who changes what in Sentinel. Activator warns you about spikes or failures. Good for keeping an eye on your own analytics rules.",
+      "how": [
+        "KQL on the Eventhouse or lakehouse with `Usage`, `SentinelHealth` and `SentinelAudit`.",
+        "GB/day forecast per table and a simulation of moving tables to Basic, Auxiliary or the lake.",
+        "Activator: alert when a rule fails or ingestion spikes."
+      ],
+      "watch_out": [
+        "`SentinelHealth` isn't billed; `SentinelAudit` is.",
+        "If you're on the Defender portal, changing the tier per table may be blocked, so here you only **simulate**.",
+        "The old 'DCR → Fabric and ADX' path is retired (the mirror replaces it).",
+        "Unified Data Management is in preview."
+      ],
+      "sources": [
+        {
+          "title": "Learn: Sentinel health and audit",
+          "url": "https://learn.microsoft.com/en-us/azure/sentinel/health-audit"
+        },
+        {
+          "title": "Learn: Usage table",
+          "url": "https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/usage"
+        },
+        {
+          "title": "Learn: Monitor Sentinel costs",
+          "url": "https://learn.microsoft.com/en-us/azure/sentinel/billing-monitor-costs"
+        },
+        {
+          "title": "Tech Community: Unified data management",
+          "url": "https://techcommunity.microsoft.com/blog/microsoftsentinelblog/manage-all-your-microsoft-sentinel-data-in-one-place-with-unified-data-managemen/4565940"
+        },
+        {
+          "title": "Tech Community: Simplify security data management",
+          "url": "https://techcommunity.microsoft.com/blog/microsoftsentinelblog/build-less-secure-more-simplify-security-data-management-with-microsoft-sentinel/4474792"
+        }
+      ]
+    },
+    {
+      "id": "UC-14",
+      "theme": "D",
+      "title": "Detections as a pipeline (Data Factory + KQL activity with .set-or-append)",
+      "status": "GA",
+      "trial": "Yes",
+      "effort": "Medium",
+      "value": "Medium",
+      "confidence": "Medium",
+      "recommended": false,
+      "what": "A Data Factory pipeline that periodically runs a KQL activity with `.set-or-append` and stores the results in 'findings' tables (e.g. `EntraBruteForceFindings`, `InsiderRiskFindings`, `DailyIncidentRiskFindings` with a 0–100 score). Jeffrey Appel describes it as an alternative to Sentinel KQL jobs.",
+      "how": [
+        "Scheduled pipeline → KQL activity → `.set-or-append` into an Eventhouse findings table.",
+        "Send the findings back to Sentinel with UC-01 so they become incidents."
+      ],
+      "watch_out": [
+        "The KQL activity has a 20-minute default timeout.",
+        "The community repo README mentions a `kql-jobs/` folder that doesn't exist, so review the code by hand."
+      ],
+      "sources": [
+        {
+          "title": "Learn: KQL activity",
+          "url": "https://learn.microsoft.com/en-us/fabric/data-factory/kql-activity"
+        },
+        {
+          "title": "Jeffrey Appel: Defender + Sentinel + Fabric (personal blog)",
+          "url": "https://jeffreyappel.nl/how-to-integrate-microsoft-defender-sentinel-with-microsoft-fabric/"
+        },
+        {
+          "title": "GitHub: davidalonsod/Dalonso-Security-Repo (Fabric_Sentinel)",
+          "url": "https://github.com/davidalonsod/Dalonso-Security-Repo/tree/main/Fabric_Sentinel"
+        }
+      ]
+    },
+    {
+      "id": "UC-15",
+      "theme": "D",
+      "title": "Advanced identity UEBA (beyond a single Isolation Forest)",
+      "status": "Community code, unsupported",
+      "trial": "Yes",
+      "effort": "High",
+      "value": "Medium",
+      "confidence": "Low–Medium",
+      "recommended": false,
+      "what": "Post 16 runs an Isolation Forest over Graph activity. This takes it to a per-user, per-day score: robust z-score (MAD), Isolation Forest with SHAP explanations, peer groups with K-Means, drift (PSI), cold start, a feedback loop and Markov sequences. The output goes to an `IdentityAnomalyScores` Delta table.",
+      "how": [
+        "Notebook `Identity-Anomaly-Detection-Fabric.ipynb` (generates synthetic data by default, `USE_SENTINEL=False`).",
+        "Switch it to real `SigninLogs` or Graph data and compare it with Sentinel's native UEBA."
+      ],
+      "watch_out": [
+        "Single-author repo, not reproduced by anyone else: inspiration only, review the code before running it.",
+        "SHAP/UMAP on a trial capacity wasn't verified.",
+        "High effort, medium value: native UEBA already covers part of it."
+      ],
+      "sources": [
+        {
+          "title": "GitHub: davidalonsod/Dalonso-Security-Repo (Fabric_Sentinel)",
+          "url": "https://github.com/davidalonsod/Dalonso-Security-Repo/tree/main/Fabric_Sentinel"
+        },
+        {
+          "title": "Substack: Microsoft Sentinel + Microsoft Fabric",
+          "url": "https://davidalonsodominguez.substack.com/p/microsoft-sentinel-microsoft-fabric"
+        }
+      ]
+    },
+    {
+      "id": "UC-16",
+      "theme": "D",
+      "title": "Native KQL anomalies with series_decompose_anomalies()",
+      "status": "GA",
+      "trial": "Yes",
+      "effort": "Low",
+      "value": "Medium",
+      "confidence": "High",
+      "recommended": false,
+      "what": "An alternative to custom ML, and to the RTI Anomaly Detection item that's being retired: `series_decompose_anomalies()` over time series of `SigninLogs`, `AzureActivity` or `Usage`. Parameters: threshold (1.5), seasonality (-1 = auto) and trend (avg, linefit or none).",
+      "how": [
+        "`make-series` per user, IP or resource → `series_decompose_anomalies()` → keep the anomalous points.",
+        "Alert with Activator, or with a Sentinel rule through UC-01."
+      ],
+      "watch_out": [
+        "The function is old and stable, but you still need to tune the parameters on real data."
+      ],
+      "sources": [
+        {
+          "title": "Learn: series_decompose_anomalies()",
+          "url": "https://learn.microsoft.com/en-us/kusto/query/series-decompose-anomalies-function?view=microsoft-fabric"
+        },
+        {
+          "title": "Learn: RTI anomaly detection",
+          "url": "https://learn.microsoft.com/en-us/fabric/real-time-intelligence/anomaly-detection"
+        }
+      ]
+    },
+    {
+      "id": "UC-17",
+      "theme": "D",
+      "title": "Vector search in the Eventhouse (similar incidents)",
+      "status": "Documented; parts in preview",
+      "trial": "Partial",
+      "effort": "High",
+      "value": "Medium",
+      "confidence": "Medium",
+      "recommended": false,
+      "what": "Generate embeddings inside the Eventhouse with a small local model (`slm_embeddings_fl()` with harrier-v1-270m, jina-v2-small, e5-small-v2 or SecBERT; 768 dimensions), store them as Vector16 and search with `series_cosine_similarity` to answer 'have we seen something like this before?' over incidents or alerts.",
+      "how": [
+        "Python plugin in the Eventhouse + a lakehouse with the model artifacts.",
+        "Callout policy `sandbox_artifacts` (needs AllDatabasesAdmin).",
+        "Embeddings → Vector16 → cosine similarity."
+      ],
+      "watch_out": [
+        "Enabling the Python plugin can take up to 1 h and uses extra compute.",
+        "You need synthetic data (labs have few real incidents). Not verified on a trial capacity."
+      ],
+      "sources": [
+        {
+          "title": "Learn: Vector database in Eventhouse with a small language model",
+          "url": "https://learn.microsoft.com/en-us/fabric/real-time-intelligence/vector-database-eventhouse-small-lang-model"
+        },
+        {
+          "title": "Learn: slm_embeddings_fl()",
+          "url": "https://learn.microsoft.com/en-us/kusto/functions-library/slm-embeddings-fl?view=microsoft-fabric"
+        },
+        {
+          "title": "Learn: Eventhouse as a vector database",
+          "url": "https://learn.microsoft.com/en-us/fabric/real-time-intelligence/vector-database-eventhouse"
+        },
+        {
+          "title": "Learn: ai_embeddings plugin",
+          "url": "https://learn.microsoft.com/en-us/kusto/query/ai-embeddings-plugin?view=microsoft-fabric"
+        },
+        {
+          "title": "Learn: Python plugin",
+          "url": "https://learn.microsoft.com/en-us/fabric/real-time-intelligence/python-plugin"
+        }
+      ]
+    },
+    {
+      "id": "UC-18",
+      "theme": "D",
+      "title": "AI Functions in notebooks (summarize, classify, extract)",
+      "status": "Preview",
+      "trial": "No",
+      "effort": "Low",
+      "value": "Medium",
+      "confidence": "High",
+      "recommended": false,
+      "what": "`ai.summarize`, `ai.classify`, `ai.extract` and `ai.generate_response` over a DataFrame: summarize incidents in plain language, classify alerts by attack type or pull entities out of free text.",
+      "how": [
+        "Notebook on Runtime 1.3+ with the `ai.*` functions over the detections DataFrame."
+      ],
+      "watch_out": [
+        "Doesn't work on a trial: needs F2+ (or P) and the Copilot / Azure OpenAI tenant setting. Design or video only."
+      ],
+      "sources": [
+        {
+          "title": "Learn: AI functions overview",
+          "url": "https://learn.microsoft.com/en-us/fabric/data-science/ai-functions/overview"
+        },
+        {
+          "title": "Learn: AI functions configuration (pandas)",
+          "url": "https://learn.microsoft.com/en-us/fabric/data-science/ai-functions/pandas/configuration"
+        },
+        {
+          "title": "Learn: Fabric trial",
+          "url": "https://learn.microsoft.com/en-us/fabric/fundamentals/fabric-trial"
+        }
+      ]
+    },
+    {
+      "id": "UC-19",
+      "theme": "D",
+      "title": "Synthetic telemetry with the Sentinel Training Lab",
+      "status": "Official tool",
+      "trial": "Yes",
+      "effort": "Low–Medium",
+      "value": "High",
+      "confidence": "High",
+      "recommended": false,
+      "what": "Sentinel's official practice environment: about 10 MB of pre-recorded data (CrowdStrike, Palo Alto, Okta, AWS CloudTrail, GCP, MailGuard365), 22 rules and 17 exercises. It fixes the underlying problem of most labs: with no real attacks or incidents, the Fabric use cases (KPIs, UEBA, graphs, vector search) have very little to work with.",
+      "how": [
+        "Deploy it into a SEPARATE workspace, onboarded to Defender and the data lake.",
+        "To bring it into Fabric you'd need another mirror on that workspace (my inference, the lab doesn't document it)."
+      ],
+      "watch_out": [
+        "Almost free, but it creates new resources (workspace, rules). Keep it away from your main SOC workspace."
+      ],
+      "sources": [
+        {
+          "title": "Tech Community: Sentinel Training Lab",
+          "url": "https://techcommunity.microsoft.com/blog/microsoftsentinelblog/introducing-the-microsoft-sentinel-training-lab-hands-on-security-operations-in-/4513274"
+        },
+        {
+          "title": "GitHub: Azure-Sentinel Training Lab (README)",
+          "url": "https://github.com/Azure/Azure-Sentinel/blob/master/Tools/Microsoft-Sentinel-Training-Lab/README.md"
+        }
+      ]
+    },
+    {
+      "id": "UC-20",
+      "theme": "E",
+      "title": "Fabric Graph (GQL) over identities, IPs and apps",
+      "status": "GA",
+      "trial": "Yes",
+      "effort": "Medium",
+      "value": "High",
+      "confidence": "High",
+      "recommended": true,
+      "what": "An identity graph with user, IP and app nodes and edges like 'signs in from', 'uses app' or 'attacked', queried with GQL (ISO/IEC 39075) or the visual query builder. Good for blast-radius and path questions that are painful joins in flat tables.",
+      "how": [
+        "Tables `ia_node_user`, `ia_node_ipaddress`, `ia_node_app`, `ia_edge_signsinfrom`, `ia_edge_usesapp` and `ia_edge_attacked`, built with KQL `.set-or-replace` or the Spark Kusto connector (`readMode=ForceSingleMode`, `geo_info_from_ip_address()`).",
+        "A graph model on top of those tables → GQL queries."
+      ],
+      "watch_out": [
+        "Status: GA (checked in Learn and the GA announcement). Only 'Graph + Data Agent' is still preview; some sources still call the whole thing preview.",
+        "Cost: no separate SKU. It uses 10 CU-s per second of active CPU, rounded to minutes, and above 100 GB of graph the cache is billed as OneLake storage. In Capacity Metrics it shows as 'Graph general operations' and 'Graph cache storage'.",
+        "Limits: around 2 billion elements; no Map or Struct (use `PARSE_JSON_STRING`); properties become camelCase; OneLake security doesn't apply to graphs yet; diagrams only in the query builder.",
+        "NL2GQL and Data Agent over the graph aren't available on a trial. The quickstart works."
+      ],
+      "sources": [
+        {
+          "title": "Learn: Graph in Fabric overview",
+          "url": "https://learn.microsoft.com/en-us/fabric/graph/overview"
+        },
+        {
+          "title": "Learn: How graph works",
+          "url": "https://learn.microsoft.com/en-us/fabric/graph/how-graph-works"
+        },
+        {
+          "title": "Learn: Graph quickstart",
+          "url": "https://learn.microsoft.com/en-us/fabric/graph/quickstart"
+        },
+        {
+          "title": "Learn: Graph limitations",
+          "url": "https://learn.microsoft.com/en-us/fabric/graph/limitations"
+        },
+        {
+          "title": "GitHub: microsoft/fabric-samples",
+          "url": "https://github.com/microsoft/fabric-samples"
+        },
+        {
+          "title": "Fabric Community: Graph in Fabric, GA",
+          "url": "https://community.fabric.microsoft.com/blog/fbc_fabricupdatesblogs/graph-in-fabric-generally-available/5190748"
+        }
+      ]
+    },
+    {
+      "id": "UC-21",
+      "theme": "E",
+      "title": "KQL graph semantics (make-graph, graph-match) and persistent graph models",
+      "status": "Transient: GA; persistent: Preview (per one doc snippet)",
+      "trial": "Yes",
+      "effort": "Low",
+      "value": "Medium",
+      "confidence": "Medium",
+      "recommended": false,
+      "what": "No graph item needed: `make-graph` and `graph-match` build the graph in memory inside a KQL query (handy for ad-hoc hunting), and persistent graph models (`graph()`) store it. It only costs Eventhouse CU.",
+      "how": [
+        "KQL query: `make-graph` over sign-ins → `graph-match` for user → IP → app paths."
+      ],
+      "watch_out": [
+        "The persistent part is preview according to a doc snippet I couldn't confirm.",
+        "None of the sample syntax was run."
+      ],
+      "sources": [
+        {
+          "title": "Learn: Graph semantics overview",
+          "url": "https://learn.microsoft.com/en-us/kusto/query/graph-semantics-overview?view=microsoft-fabric"
+        },
+        {
+          "title": "Learn: graph() function",
+          "url": "https://learn.microsoft.com/en-us/kusto/query/graph-function?view=microsoft-fabric"
+        },
+        {
+          "title": "Learn: Graph model overview",
+          "url": "https://learn.microsoft.com/en-us/kusto/management/graph/graph-model-overview?view=microsoft-fabric"
+        }
+      ]
+    },
+    {
+      "id": "UC-22",
+      "theme": "E",
+      "title": "Sentinel custom graphs and graph MCP tools",
+      "status": "Preview",
+      "trial": "Yes",
+      "effort": "Medium",
+      "value": "High",
+      "confidence": "High",
+      "recommended": true,
+      "what": "The 'inside the SIEM' alternative to Fabric Graph: custom graphs over the Sentinel lake (VS Code extension, `sentinel_graph`, GQL) and MCP tools (`find_blastradius`, `find_walkable_paths`, `find_exposure_perimeter`, `find_connected_nodes`, `find_nodes`, `get_graph_context`) so an agent can ask 'how far can this account reach?'. There are official scenarios: `oauth_privilege_escalation`, `behavioral_attack_chain`, `databricks_outbound_exfiltration`, `dns_c2_beacon_hunter` and `phishing_email_killchain`.",
+      "how": [
+        "Tables `EntraUsers`, `EntraGroups`, `EntraMembers` and `EntraServicePrincipals` (check they exist in your tenant).",
+        "An on-demand graph job materializes 30 days.",
+        "Official workshop `microsoft/TWL300-Understanding-Sentinel-Datalake-and-Graph`: 8 exercises, no Fabric needed (so the trial doesn't matter)."
+      ],
+      "watch_out": [
+        "Graph meter: per what I found, 49 vCores to build and 6 to query, 1-minute minimum (not verified). That it doesn't use Fabric capacity is my inference.",
+        "Roles: building needs URBAC data (manage); persisting needs Security operator/admin or Global admin; querying needs URBAC security data basics (read). The graph tools need Security Exposure Management.",
+        "Scenarios like `oauth_privilege_escalation` need tables you may not have: `EntraServicePrincipals`, `AADRiskyServicePrincipals`, `AADServicePrincipalRiskEvents` and `AADRiskyUsers`.",
+        "How to choose vs. UC-20: a governed graph inside the SIEM (this one) vs. a graph that mixes in business data (Fabric)."
+      ],
+      "sources": [
+        {
+          "title": "Learn: Sentinel graph overview",
+          "url": "https://learn.microsoft.com/en-us/azure/sentinel/datalake/sentinel-graph-overview"
+        },
+        {
+          "title": "Learn: Custom graphs overview",
+          "url": "https://learn.microsoft.com/en-us/azure/sentinel/datalake/custom-graphs-overview"
+        },
+        {
+          "title": "Learn: Create custom graphs",
+          "url": "https://learn.microsoft.com/en-us/azure/sentinel/datalake/create-custom-graphs"
+        },
+        {
+          "title": "Learn: Create graphs with AI",
+          "url": "https://learn.microsoft.com/en-us/azure/sentinel/datalake/create-graphs-with-ai"
+        },
+        {
+          "title": "GitHub: microsoft/Sentinel (data lake notebooks, Graphs)",
+          "url": "https://github.com/microsoft/Sentinel/tree/main/data%20lake/notebooks/Graphs"
+        },
+        {
+          "title": "GitHub: microsoft/TWL300-Understanding-Sentinel-Datalake-and-Graph",
+          "url": "https://github.com/microsoft/TWL300-Understanding-Sentinel-Datalake-and-Graph"
+        }
+      ]
+    },
+    {
+      "id": "UC-23",
+      "theme": "F",
+      "title": "One MCP client, three layers: Sentinel triage, data exploration and Fabric RTI",
+      "status": "Prerelease / Preview",
+      "trial": "Partial",
+      "effort": "Low",
+      "value": "High",
+      "confidence": "Medium",
+      "recommended": true,
+      "what": "Connect a single MCP client (VS Code, Copilot CLI) to three layers: (1) triage, `https://sentinel.microsoft.com/mcp/triage` (free); (2) data exploration, `https://sentinel.microsoft.com/mcp/data-exploration` (`search_tables`, `query_lake`, `list_sentinel_workspaces`; Security Reader or above); and (3) the local Fabric RTI server (`microsoft/fabric-rti-mcp`, MIT), plus `microsoft/skills-for-fabric` (skill `azmon-mirroredcatalogs-operations-cli`). An agent can then ask the Sentinel lake and the Fabric Eventhouse in the same conversation.",
+      "how": [
+        "Step 0: get the Sentinel MCP authenticated in your tenant.",
+        "Try `query_lake` first, then the RTI MCP against the Eventhouse."
+      ],
+      "watch_out": [
+        "Per the MCP billing page (collected during research, not double-checked): avoid the entity analyzer because it consumes SCUs; graph tools use the graph meter; triage is free and `query_lake` has no charge of its own (the lake query itself is pay-as-you-go).",
+        "Without Copilot, the RTI MCP only runs KQL and doesn't discover the schema; the GraphQL MCP uses a service principal.",
+        "Everything here is preview or prerelease."
+      ],
+      "sources": [
+        {
+          "title": "Learn: Sentinel MCP overview",
+          "url": "https://learn.microsoft.com/en-us/azure/sentinel/datalake/sentinel-mcp-overview"
+        },
+        {
+          "title": "Learn: Sentinel MCP triage tool",
+          "url": "https://learn.microsoft.com/en-us/azure/sentinel/datalake/sentinel-mcp-triage-tool"
+        },
+        {
+          "title": "Learn: Sentinel MCP data exploration tool",
+          "url": "https://learn.microsoft.com/en-us/azure/sentinel/datalake/sentinel-mcp-data-exploration-tool"
+        },
+        {
+          "title": "Learn: Sentinel MCP billing",
+          "url": "https://learn.microsoft.com/en-us/azure/sentinel/datalake/sentinel-mcp-billing"
+        },
+        {
+          "title": "Learn: RTI local MCP server",
+          "url": "https://learn.microsoft.com/en-us/fabric/real-time-intelligence/mcp-local-server"
+        },
+        {
+          "title": "Learn: Remote Eventhouse MCP",
+          "url": "https://learn.microsoft.com/en-us/fabric/real-time-intelligence/mcp-remote-eventhouse"
+        },
+        {
+          "title": "GitHub: microsoft/fabric-rti-mcp",
+          "url": "https://github.com/microsoft/fabric-rti-mcp"
+        },
+        {
+          "title": "GitHub: microsoft/skills-for-fabric",
+          "url": "https://github.com/microsoft/skills-for-fabric"
+        }
+      ]
+    },
+    {
+      "id": "UC-24",
+      "theme": "F",
+      "title": "Custom MCP tools over KQL or federated tables",
+      "status": "Prerelease",
+      "trial": "Partial",
+      "effort": "Low–Medium",
+      "value": "Medium",
+      "confidence": "High",
+      "recommended": false,
+      "what": "Turn a parameterized KQL query (`{Param}`) into an MCP tool with 'Save as tool'. It's exposed at `https://sentinel.microsoft.com/mcp/custom/<collection>`. With UC-02 an agent can ask about federated HR data joined with sign-ins; with UC-16 it can run a specific anomaly detection. Always through a tool you control.",
+      "how": [
+        "Write the query with `{Param}` parameters → 'Save as tool' → your own collection.",
+        "Point the MCP client (UC-23) at that collection's endpoint."
+      ],
+      "watch_out": [
+        "Creating the tool: Security Operator, Security Admin or Global Admin. Calling it: Security Reader or Global Reader.",
+        "Limits: 120 s runtime and 800 characters per query."
+      ],
+      "sources": [
+        {
+          "title": "Learn: Create a custom Sentinel MCP tool",
+          "url": "https://learn.microsoft.com/en-us/azure/sentinel/datalake/sentinel-mcp-create-custom-tool"
+        },
+        {
+          "title": "Learn: Use Sentinel MCP tools in Security Copilot",
+          "url": "https://learn.microsoft.com/en-us/azure/sentinel/datalake/sentinel-mcp-use-tool-security-copilot"
+        },
+        {
+          "title": "Learn: series_decompose_anomalies()",
+          "url": "https://learn.microsoft.com/en-us/kusto/query/series-decompose-anomalies-function?view=microsoft-fabric"
+        }
+      ]
+    },
+    {
+      "id": "UC-25",
+      "theme": "F",
+      "title": "Fabric data agent over the mirror (natural-language questions)",
+      "status": "GA or Preview: the docs disagree",
+      "trial": "No",
+      "effort": "Medium",
+      "value": "High",
+      "confidence": "Medium",
+      "recommended": false,
+      "what": "A Fabric data agent with up to 5 sources (mirror lakehouse, Eventhouse, semantic model) that the SOC can ask things like 'which users had the most failed sign-ins from new countries this week?'. It's also exposed as an MCP endpoint: `https://api.fabric.microsoft.com/v1/mcp/workspaces/{WorkspaceId}/dataagents/{DataAgentId}/agent`.",
+      "how": [
+        "Data agent with the mirror lakehouse and the Eventhouse as sources.",
+        "Optional: use it as an MCP tool from the UC-23 client."
+      ],
+      "watch_out": [
+        "Needs a paid F2+ (or P1+) capacity: doesn't work on a trial.",
+        "The concept page says GA and the Copilot/AI feature-state table still says preview: treat it as GA with care.",
+        "Read-only, English only, answers capped at 25 rows × 25 columns. Depending on the tenant's country you may need to enable cross-geo processing for AI.",
+        "Free alternative: UC-23."
+      ],
+      "sources": [
+        {
+          "title": "Learn: Fabric data agent concept",
+          "url": "https://learn.microsoft.com/en-us/fabric/data-science/concept-data-agent"
+        },
+        {
+          "title": "Learn: Data agent as MCP server",
+          "url": "https://learn.microsoft.com/en-us/fabric/data-science/data-agent-mcp-server"
+        },
+        {
+          "title": "Learn: Data agent tenant settings",
+          "url": "https://learn.microsoft.com/en-us/fabric/data-science/data-agent-tenant-settings"
+        },
+        {
+          "title": "Learn: Copilot and AI feature state",
+          "url": "https://learn.microsoft.com/en-us/fabric/fundamentals/copilot-ai-feature-state"
+        }
+      ]
+    },
+    {
+      "id": "UC-26",
+      "theme": "F",
+      "title": "Operations agent on the Eventhouse (monitoring with actions)",
+      "status": "GA; remote MCP: Preview",
+      "trial": "No",
+      "effort": "Medium",
+      "value": "Medium",
+      "confidence": "High",
+      "recommended": false,
+      "what": "An agent that watches Eventhouse data, evaluates conditions described in natural language and proposes or fires actions (Teams message, Power Automate flow). Think 'Activator with a brain'. For a SOC it could watch the UC-14 findings and alert with context.",
+      "how": [
+        "Agent with the Eventhouse as data source and Teams or Power Automate actions."
+      ],
+      "watch_out": [
+        "Needs a paid capacity, Copilot, Azure OpenAI and Teams. The Copilot/AI feature-state table says trials aren't supported.",
+        "Slides or video only on a trial."
+      ],
+      "sources": [
+        {
+          "title": "Learn: Operations agent",
+          "url": "https://learn.microsoft.com/en-us/fabric/real-time-intelligence/operations-agent"
+        },
+        {
+          "title": "Learn: Operations agent actions",
+          "url": "https://learn.microsoft.com/en-us/fabric/real-time-intelligence/operations-agent-actions"
+        },
+        {
+          "title": "Learn: Remote operations agent MCP",
+          "url": "https://learn.microsoft.com/en-us/fabric/real-time-intelligence/mcp-remote-operations-agent"
+        },
+        {
+          "title": "Tech Community: Fabric Operations agent walkthrough",
+          "url": "https://techcommunity.microsoft.com/blog/analyticsonazure/microsoft-fabric-operations-agent-step-by-step-walkthrough/4512572"
+        }
+      ]
+    },
+    {
+      "id": "UC-27",
+      "theme": "F",
+      "title": "SOC concierge: data agent in Copilot Studio and Teams",
+      "status": "Preview / Prerelease",
+      "trial": "No",
+      "effort": "Medium",
+      "value": "Medium",
+      "confidence": "High",
+      "recommended": false,
+      "what": "Publish the Fabric data agent (UC-25) or the Sentinel MCP tools as a Copilot Studio agent in Teams: a 'concierge' the team can ask about the state of the SOC from chat.",
+      "how": [
+        "Copilot Studio agent connected to the data agent or the Sentinel MCP → Teams channel."
+      ],
+      "watch_out": [
+        "Needs F2+/P1+ capacity and a Microsoft 365 Copilot licence for each builder. Copilot Studio licensing wasn't verified.",
+        "Slides or video only on a trial."
+      ],
+      "sources": [
+        {
+          "title": "Learn: Data agent in Copilot Studio",
+          "url": "https://learn.microsoft.com/en-us/fabric/data-science/data-agent-microsoft-copilot-studio"
+        },
+        {
+          "title": "Learn: Sentinel MCP tools in Copilot Studio",
+          "url": "https://learn.microsoft.com/en-us/azure/sentinel/datalake/sentinel-mcp-use-tool-copilot-studio"
+        }
+      ]
+    },
+    {
+      "id": "UC-28",
+      "theme": "F",
+      "title": "Foundry agent with Fabric IQ and a SOC ontology",
+      "status": "Preview",
+      "trial": "No",
+      "effort": "High",
+      "value": "Medium",
+      "confidence": "Medium",
+      "recommended": false,
+      "what": "An Azure AI Foundry agent that uses the Sentinel MCP (with the user's delegated identity) and the `fabric_iq_preview` tool (3 MCP endpoints) over a SOC ontology (users, assets, incidents and their relationships) in Fabric IQ.",
+      "how": [
+        "Sentinel MCP with OAuth identity passthrough: the Sentinel platform `.default` scope and an app registration with the `SentinelPlatform.DelegatedAccess` permission (see the Foundry how-to).",
+        "SOC ontology in Fabric IQ and the `fabric_iq_preview` tool on the agent."
+      ],
+      "watch_out": [
+        "The old 'Fabric data agent' tool in Foundry is deprecated; the Fabric IQ tool (preview) replaces it.",
+        "Still to check: Foundry roles, model cost and compliance boundary.",
+        "Fabric IQ and ontologies are still preview."
+      ],
+      "sources": [
+        {
+          "title": "Learn: Foundry Fabric IQ tool",
+          "url": "https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/tools/fabric-iq"
+        },
+        {
+          "title": "Learn: Foundry Fabric tool",
+          "url": "https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/tools/fabric"
+        },
+        {
+          "title": "Learn: Fabric IQ overview",
+          "url": "https://learn.microsoft.com/en-us/fabric/iq/overview"
+        },
+        {
+          "title": "Learn: Sentinel MCP in Azure AI Foundry",
+          "url": "https://learn.microsoft.com/en-us/azure/sentinel/datalake/sentinel-mcp-use-tool-azure-ai-foundry"
+        },
+        {
+          "title": "Fabric Community: Retiring the Fabric data agent tool in Foundry",
+          "url": "https://community.fabric.microsoft.com/blog/fbc_fabricupdatesblogs/retiring-the-fabric-data-agent-custom-tool-in-microsoft-foundry-move-to-fabric-i/5374418"
+        }
+      ]
+    },
+    {
+      "id": "UC-29",
+      "theme": "F",
+      "title": "Security Copilot ↔ Fabric: KQL/MCP plugins and agent creation",
+      "status": "MCP plugin: Preview",
+      "trial": "No",
+      "effort": "High",
+      "value": "Low",
+      "confidence": "Low",
+      "recommended": false,
+      "what": "Two ideas: (1) a Security Copilot KQL or MCP plugin that queries the Eventhouse or Fabric, and (2) building Security Copilot agents from the `security-copilot-agent-creation` MCP (`search_for_tools` → `start_agent_creation` → `compose_agent` → `get_evaluation` → `deploy_agent`).",
+      "how": [
+        "MCP plugin with `AllowedTools` and `UseStreamableHttp`.",
+        "Agent creation through the agent-creation MCP."
+      ],
+      "watch_out": [
+        "Pointing the KQL plugin at an Eventhouse as a Kusto target is NOT documented (my inference). There's no direct Security Copilot integration with lake notebooks.",
+        "Security Copilot is billed in SCUs (provisioned per hour, plus overage) and agents consume SCUs. I didn't find a trial. Check the official pricing page before planning anything."
+      ],
+      "sources": [
+        {
+          "title": "Learn: Security Copilot KQL plugin",
+          "url": "https://learn.microsoft.com/en-us/copilot/security/plugin-kql"
+        },
+        {
+          "title": "Learn: Security Copilot MCP plugin",
+          "url": "https://learn.microsoft.com/en-us/copilot/security/plugin-mcp"
+        },
+        {
+          "title": "Learn: Sentinel MCP agent creation tool",
+          "url": "https://learn.microsoft.com/en-us/azure/sentinel/datalake/sentinel-mcp-agent-creation-tool"
+        },
+        {
+          "title": "Learn: Custom agent overview",
+          "url": "https://learn.microsoft.com/en-us/copilot/security/developer/custom-agent-overview"
+        },
+        {
+          "title": "Learn: Security Copilot agents overview",
+          "url": "https://learn.microsoft.com/en-us/copilot/security/agents-overview"
+        },
+        {
+          "title": "Microsoft: Security Copilot pricing",
+          "url": "https://www.microsoft.com/en-us/security/pricing/microsoft-security-copilot/"
+        }
+      ]
+    },
+    {
+      "id": "UC-30",
+      "theme": "F",
+      "title": "Detections on agent identities (AgentsInfo, agentSignIn) with history in Fabric",
+      "status": "Current; Graph beta",
+      "trial": "Yes",
+      "effort": "Medium",
+      "value": "High",
+      "confidence": "Medium",
+      "recommended": false,
+      "what": "If you've created Entra Agent ID blueprints and agent identities, you can watch what they do: agent sign-ins through Graph beta (`auditLogs/signIns` with `signInEventTypes` and the `agent/agentType eq AgentIdentity` filter), audit logs with `agentType` and `blueprintId`, and the Advanced Hunting `AgentsInfo` table. Keeping the history in Fabric lets you look for drift: first use of a resource, new IP, odd hours.",
+      "how": [
+        "Check whether `AgentsInfo` has rows in your tenant.",
+        "Notebook that stores agent sign-ins in Delta and flags the anomalies."
+      ],
+      "watch_out": [
+        "Partly overlaps with workload-identity detections you may already have (see post 07).",
+        "`AIAgentsInfo` was renamed to `AgentsInfo` (the old one is no longer accessible).",
+        "Graph beta can change without notice."
+      ],
+      "sources": [
+        {
+          "title": "Learn: Sign-in and audit logs for agents",
+          "url": "https://learn.microsoft.com/en-us/entra/agent-id/sign-in-audit-logs-agents"
+        },
+        {
+          "title": "Learn: AgentsInfo table",
+          "url": "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-agentsinfo-table"
+        },
+        {
+          "title": "Learn: Advanced hunting schema changes",
+          "url": "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-schema-changes"
+        },
+        {
+          "title": "Learn: AADServicePrincipalSignInLogs table",
+          "url": "https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/aadserviceprincipalsigninlogs"
+        }
+      ]
+    },
+    {
+      "id": "UC-31",
+      "theme": "F",
+      "title": "Agent runtime telemetry (Agent 365 and OpenTelemetry) and auditing your SOC agents",
+      "status": "Agent 365 GA; table undocumented",
+      "trial": "Partial",
+      "effort": "Medium",
+      "value": "Medium",
+      "confidence": "Low–Medium",
+      "recommended": false,
+      "what": "Agent 365 can send agent runtime telemetry to Sentinel: `UnifiedAgentObservability` (only through `query_lake`), `CopilotActivity` and `CloudAppEvents` ActionTypes like `InvokeAgent`, `InferenceCall`, `ExecuteToolBySDK`, `ExecuteToolByGateway` and `ExecuteToolByMCPServer`. It's the 'who did what' for your SOC agents.",
+      "how": [
+        "Connect Agent 365 observability to Sentinel.",
+        "Query `UnifiedAgentObservability` with `query_lake` and `CloudAppEvents` in Advanced Hunting."
+      ],
+      "watch_out": [
+        "Needs at least one licensed user (Microsoft 365 E7 or Agent 365); otherwise you get `tenant_not_licensed`.",
+        "`UnifiedAgentObservability` isn't documented in Learn.",
+        "Agent 365 pricing: I only found third-party figures, so check with Microsoft.",
+        "The old Agent 365 observability SDK is being replaced by the Microsoft OpenTelemetry Distro."
+      ],
+      "sources": [
+        {
+          "title": "Learn: Agent 365 observability concepts",
+          "url": "https://learn.microsoft.com/en-us/microsoft-agent-365/developer/observability-concepts"
+        },
+        {
+          "title": "Learn: Microsoft OpenTelemetry Distro",
+          "url": "https://learn.microsoft.com/en-us/microsoft-agent-365/developer/microsoft-opentelemetry"
+        },
+        {
+          "title": "Tech Community: Securing enterprise AI agents with Sentinel",
+          "url": "https://techcommunity.microsoft.com/blog/coreinfrastructureandsecurityblog/securing-enterprise-ai-agents-with-microsoft-sentinel/4542583"
+        },
+        {
+          "title": "GitHub: SCStelz/security-investigator",
+          "url": "https://github.com/SCStelz/security-investigator"
+        }
+      ]
+    },
+    {
+      "id": "UC-32",
+      "theme": "F",
+      "title": "Copilot and agent governance (CopilotActivity and Purview audit of the data agent)",
+      "status": "Preview; CCF connector",
+      "trial": "No",
+      "effort": "Medium",
+      "value": "Medium",
+      "confidence": "Medium",
+      "recommended": false,
+      "what": "The `Microsoft Copilot` solution in Azure-Sentinel (CCF connector; 4 analytics rules, 2 hunting queries and 1 workbook) ingests `CopilotActivity`. On top of that, Fabric data agent activity is audited in Purview. Optional and experimental: `microsoft/DataHub-App-for-Microsoft-Copilot-Agents-Cowork-and-Autopilots` (unsupported), with the `Copilot_Audit_Log_Direct_Ingester.ipynb` notebook.",
+      "how": [
+        "Deploy the Azure-Sentinel solution and enable the connector.",
+        "For MCP usage examples, see the personal repo `stefanpems/sec-sre-ag` (no license declared: look, don't copy)."
+      ],
+      "watch_out": [
+        "Needs Purview Audit, the DSPM policy 'Secure interactions in Microsoft Copilot experiences' and a tenant setting.",
+        "The data agent part needs a paid capacity.",
+        "I didn't verify that Fabric fields show up in `CopilotActivity` or `CloudAppEvents`."
+      ],
+      "sources": [
+        {
+          "title": "Learn: Data agent Purview governance",
+          "url": "https://learn.microsoft.com/en-us/fabric/data-science/data-agent-purview-governance"
+        },
+        {
+          "title": "Learn: Purview for Copilot in Fabric",
+          "url": "https://learn.microsoft.com/en-us/purview/ai-copilot-fabric"
+        },
+        {
+          "title": "Tech Community: Investigating M365 Copilot activity",
+          "url": "https://techcommunity.microsoft.com/blog/microsoft-security-blog/investigating-m365-copilot-activity-with-sentinel--defender-xdr/4442641"
+        },
+        {
+          "title": "GitHub: Azure-Sentinel Solutions/Microsoft Copilot",
+          "url": "https://github.com/Azure/Azure-Sentinel/tree/master/Solutions/Microsoft%20Copilot"
+        },
+        {
+          "title": "GitHub: microsoft/DataHub-App-for-Microsoft-Copilot-Agents-Cowork-and-Autopilots",
+          "url": "https://github.com/microsoft/DataHub-App-for-Microsoft-Copilot-Agents-Cowork-and-Autopilots"
+        },
+        {
+          "title": "GitHub: stefanpems/sec-sre-ag",
+          "url": "https://github.com/stefanpems/sec-sre-ag"
+        }
+      ]
+    },
+    {
+      "id": "UC-33",
+      "theme": "F",
+      "title": "Defender for AI services (Prompt Shields) on Azure OpenAI",
+      "status": "GA; model scanning alerts: Preview",
+      "trial": "Partial",
+      "effort": "Medium",
+      "value": "Low",
+      "confidence": "Medium",
+      "recommended": false,
+      "what": "Defender for Cloud detects attacks on models (jailbreak, prompt injection) with Prompt Shields and sends the alerts to Defender and Sentinel. Not much to do with Fabric: it only applies if your agents or notebooks call an Azure OpenAI resource you own. I keep it because it completes the AI security story.",
+      "how": [
+        "Turn on the Defender for AI services plan on the Azure OpenAI resource."
+      ],
+      "watch_out": [
+        "Needs an Azure OpenAI resource. Only covers Azure OpenAI and AI Model Inference, text tokens only, commercial clouds only.",
+        "Billing: 30-day free trial with a cap on scanned tokens; once you hit it, billing starts. Model tokens are billed separately."
+      ],
+      "sources": [
+        {
+          "title": "Learn: AI threat protection",
+          "url": "https://learn.microsoft.com/en-us/azure/defender-for-cloud/ai-threat-protection"
+        },
+        {
+          "title": "Learn: Alerts for AI workloads",
+          "url": "https://learn.microsoft.com/en-us/azure/defender-for-cloud/alerts-ai-workloads"
+        },
+        {
+          "title": "Tech Community: Securing enterprise AI agents with Sentinel",
+          "url": "https://techcommunity.microsoft.com/blog/coreinfrastructureandsecurityblog/securing-enterprise-ai-agents-with-microsoft-sentinel/4542583"
+        }
+      ]
+    },
+    {
+      "id": "UC-34",
+      "theme": "G",
+      "title": "Ingest Fabric and Power BI activity into Sentinel (close the audit gap)",
+      "status": "Official connector in preview; the rest community or custom",
+      "trial": "Yes",
+      "effort": "Medium",
+      "value": "High",
+      "confidence": "High–Medium",
+      "recommended": true,
+      "what": "Sending Sentinel data to Fabric is easy, but what happens INSIDE Fabric (who exports a report, who shares a lakehouse, who changes a tenant setting) doesn't reach Sentinel by default. It's the biggest gap in this whole list and the foundation for UC-35, UC-37, UC-38 and UC-39. There are four ways to close it.",
+      "how": [
+        "**Option 1, official Power BI connector** (preview): `PowerBIActivity` table, through the Office Management API. Needs Office 365 in the same tenant, and Purview audit events take 30–60 min to show up.",
+        "**Option 2, community CCF** `M365AuditGeneral_CL` (Microsoft 365 Audit General solution): wide schema, 5-minute polling. It may pick up RecordType 357 (FabricAudit), not confirmed, and reportedly lacks columns like `Activity`, `WorkspaceId`, `CapacityId`, `ArtifactId`, `ArtifactName`, `ArtifactKind` and `IsSuccess`.",
+        "**Option 3, admin API** 'Get Activity Events' from a Fabric notebook → Delta → `_CL` table through the Logs Ingestion API. 1-day UTC window, last 28 days, 200 requests per hour.",
+        "**Option 4, semantic model engine telemetry** from Power BI to Log Analytics (pointing it at the Sentinel workspace is my inference), and the Spark Diagnostic Emitter for Spark.",
+        "**Suggested demo:** check Purview Audit is on → connect the official connector → generate events (a couple dozen exports, an external share, a tenant setting change, a workspace role change) → look at `PowerBIActivity`."
+      ],
+      "watch_out": [
+        "The `Microsoft PowerBI` solution in Azure-Sentinel only ships workbooks: no analytics rules or hunting queries. That's why UC-35 exists.",
+        "`PowerBIActivity` supports Basic and Auxiliary plans and DCR transformations, but NOT the Logs Ingestion API. Columns like `UserId`, `ReportId`, `ClientIP` and `ResultStatus` that appear in community queries don't exist in that table.",
+        "To check audit by hand: Purview portal or Exchange Online PowerShell (default range: 7 days).",
+        "It creates resources and some ingestion cost, although small."
+      ],
+      "sources": [
+        {
+          "title": "Learn: PowerBIActivity table",
+          "url": "https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/powerbiactivity"
+        },
+        {
+          "title": "Learn: Microsoft PowerBI connector (connector reference)",
+          "url": "https://learn.microsoft.com/en-us/azure/sentinel/data-connectors-reference#microsoft-powerbi"
+        },
+        {
+          "title": "Learn: Power BI admin, Get Activity Events",
+          "url": "https://learn.microsoft.com/en-us/rest/api/power-bi/admin/get-activity-events"
+        },
+        {
+          "title": "Learn: Office 365 Management Activity API schema",
+          "url": "https://learn.microsoft.com/en-us/office/office-365-management-api/office-365-management-activity-api-schema"
+        },
+        {
+          "title": "Learn: Power BI semantic model Log Analytics",
+          "url": "https://learn.microsoft.com/en-us/power-bi/transform-model/log-analytics/desktop-log-analytics-overview"
+        },
+        {
+          "title": "Learn: Track user activities in Fabric",
+          "url": "https://learn.microsoft.com/en-us/fabric/admin/track-user-activities"
+        },
+        {
+          "title": "Learn: Connect API-based services to Sentinel",
+          "url": "https://learn.microsoft.com/en-us/azure/sentinel/connect-services-api-based"
+        },
+        {
+          "title": "GitHub: Azure-Sentinel Solutions/Microsoft PowerBI",
+          "url": "https://github.com/Azure/Azure-Sentinel/tree/master/Solutions/Microsoft%20PowerBI"
+        },
+        {
+          "title": "GitHub: Azure-Sentinel Solutions/Microsoft 365 Audit General and DLP",
+          "url": "https://github.com/Azure/Azure-Sentinel/tree/master/Solutions/Microsoft%20365%20Audit%20General%20and%20DLP"
+        }
+      ]
+    },
+    {
+      "id": "UC-35",
+      "theme": "G",
+      "title": "Rules for Fabric exfiltration, external exposure and control-plane changes",
+      "status": "Drafts (no official rules)",
+      "trial": "Yes",
+      "effort": "Medium",
+      "value": "High",
+      "confidence": "Medium",
+      "recommended": true,
+      "what": "Once Fabric activity is in Sentinel (UC-34), three rule families built on the official audit operation list. There are no official rules for this.",
+      "how": [
+        "**Exfiltration** (T1567, T1530): `ExportReport`, `ExportArtifact`, `ExportArtifactDownload`, `ExportTile`, `DownloadReport`, `AnalyzeInExcel` and `ExportActivityEvents`. Threshold per actor and hour; a variant joined with a risky sign-in.",
+        "**External exposure** (T1537, T1567): `PublishToWebReport`, `CreateExternalDataShare`, `AcceptExternalDataShare`, `Share*` and `GenerateEmbedToken`. Publish-to-web may be disabled in your tenant: check first.",
+        "**Control plane** (T1098, T1562.001, T1485): `UpdatedAdminFeatureSwitch`, `UpdateCapacityAdmins`, `ChangeCapacityState`, `UpdateTenantDlpPolicies`, `AddAdminPersonalWorkspaceAccess`, `DeleteWorkspacesPermanentlyAsAdmin`, `DisableWorkspaceEncryption` and `ModifyOneLakeDiagnosticSettings`."
+      ],
+      "watch_out": [
+        "Add thresholds and an allow-list from day one, or it's noise.",
+        "Warehouse operations were consolidated into `CreateArtifact`, `DeleteArtifact`, `UpdateArtifact`, `ShareArtifact` and `ReadArtifact` (`CreateWarehouse` and `ShareWarehouse` are legacy).",
+        "`ModifyOneLakeDiagnosticSettings` is listed on the OneLake diagnostics page, not on the general operation list.",
+        "To test them you have to cause the events (export, share, change a setting) in a lab.",
+        "For rule structure, the Insider Risk Management solution in Azure-Sentinel is a reasonable model."
+      ],
+      "sources": [
+        {
+          "title": "Learn: Fabric operation list",
+          "url": "https://learn.microsoft.com/en-us/fabric/admin/operation-list"
+        },
+        {
+          "title": "Learn: OneLake diagnostics overview",
+          "url": "https://learn.microsoft.com/en-us/fabric/onelake/onelake-diagnostics-overview"
+        },
+        {
+          "title": "Learn: Fabric with Defender for Cloud Apps controls",
+          "url": "https://learn.microsoft.com/en-us/fabric/governance/service-security-using-defender-for-cloud-apps-controls"
+        },
+        {
+          "title": "GitHub: Azure-Sentinel Solutions/MicrosoftPurviewInsiderRiskManagement",
+          "url": "https://github.com/Azure/Azure-Sentinel/tree/master/Solutions/MicrosoftPurviewInsiderRiskManagement"
+        }
+      ]
+    },
+    {
+      "id": "UC-36",
+      "theme": "G",
+      "title": "Entra audit: Fabric Administrator role, PIM, consents and service principal credentials",
+      "status": "GA, with data you probably already have",
+      "trial": "Yes",
+      "effort": "Low",
+      "value": "High",
+      "confidence": "High",
+      "recommended": true,
+      "what": "The quick win: it's free, `AuditLogs` is usually already in Sentinel (and in the mirror), and you don't need to ingest anything new. Watch who gets the Fabric Administrator role (formerly Power BI Administrator, full control over Fabric and Power BI) and who grants consents or credentials to service principals.",
+      "how": [
+        "Filter on the role's template ID, not its name, because the role was renamed. The template ID is the same in every tenant; take it from the Entra built-in roles reference.",
+        "`AuditLogs` operations to watch: `Add member to role`, `Add eligible member to role` (PIM), `Consent to application` and `Add service principal credentials`. Names checked against the audit activities reference.",
+        "ATT&CK: T1098.003 (additional cloud roles)."
+      ],
+      "watch_out": [
+        "To demo it you have to cause the event (assign and remove the role on a test account).",
+        "Add an allow-list for legitimate admins."
+      ],
+      "sources": [
+        {
+          "title": "Learn: Entra built-in roles reference",
+          "url": "https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/permissions-reference"
+        },
+        {
+          "title": "Learn: Entra audit activities reference",
+          "url": "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/reference-audit-activities"
+        }
+      ]
+    },
+    {
+      "id": "UC-37",
+      "theme": "G",
+      "title": "AiTM and token theft: Conditional Access gaps for Fabric",
+      "status": "GA",
+      "trial": "Yes",
+      "effort": "Medium",
+      "value": "High",
+      "confidence": "High–Medium",
+      "recommended": true,
+      "what": "Learn recommends a single Conditional Access (CA) policy for Fabric covering five resources: Power BI Service, Azure Data Explorer, Azure SQL Database, Azure Storage and Azure Cosmos DB. If the policy is too strict, things like dataflows can break; and any resource left uncovered is the gap a stolen token (AiTM) would use (that last part is my inference).",
+      "how": [
+        "Rules (drafts): sign-ins with `ConditionalAccessStatus` = `notApplied` against those resources; Power BI activity from an IP with no previous sign-ins (needs UC-34); a risky sign-in followed by an export.",
+        "Create a report-only CA policy for the five resources.",
+        "Measure coverage with the KQL in `ncheruvu-MSFT/msft-fabric-utils` (`fabric-identity-perimeter`), which filters on the Power BI Service AppId.",
+        "ATT&CK: T1528 and T1078.004."
+      ],
+      "watch_out": [
+        "Fabric doesn't support the continuous access evaluation (CAE) session control in CA (checked in Learn).",
+        "Azure Storage is noisy: lots of apps use it and the signal gets diluted.",
+        "The `ncheruvu-MSFT` repo is personal, not official."
+      ],
+      "sources": [
+        {
+          "title": "Learn: Conditional Access for Fabric",
+          "url": "https://learn.microsoft.com/en-us/fabric/security/security-conditional-access"
+        },
+        {
+          "title": "GitHub: ncheruvu-MSFT/msft-fabric-utils",
+          "url": "https://github.com/ncheruvu-MSFT/msft-fabric-utils"
+        }
+      ]
+    },
+    {
+      "id": "UC-38",
+      "theme": "G",
+      "title": "Abuse of workspace identity, service principals and SAS, and anomalous compute use",
+      "status": "Drafts (no official rules)",
+      "trial": "Yes",
+      "effort": "Medium",
+      "value": "Medium",
+      "confidence": "Medium",
+      "recommended": false,
+      "what": "Two rule families on Fabric activity: misuse of identities and credentials, and anomalous compute use (crypto mining, for example).",
+      "how": [
+        "**Identity** (T1552, T1528, T1087): `GetworkspaceIdentityTokenViaApi`, `AcquireStorageSASFromExternalApplication`, `AcquireStorageAccountKey`, `GenerateDataflowSasToken` and `GetDatasourceDetailsWithCredentialsAsync`. Recon: `GetWorkspacesInfoAPI` and `GetArtifactUsersViaAdminApi`. Exclude the legitimate DSPM service principal and join with `AADServicePrincipalSignInLogs`.",
+        "**Compute** (T1496): `StartNotebookSession`, `UpdateNotebookLibrary`, `OverrideSjdSparkSettings` and `RunArtifact`, plus the Real-Time hub events `Microsoft.Fabric.Capacity.Summary` (every 30 s) and `Microsoft.Fabric.Capacity.State`.",
+        "**Capacity in Azure Activity:** `Microsoft.Fabric/capacities/write`, `delete`, `suspend` and `resume`. If you already ingest `AzureActivity`, start here."
+      ],
+      "watch_out": [
+        "Drafts only. In a quiet lab there's little Fabric activity, so you have to cause the events to test.",
+        "Real-Time hub events don't reach Sentinel on their own (my inference): you'd need Eventstream + Eventhouse, or an Activator alert."
+      ],
+      "sources": [
+        {
+          "title": "Learn: Fabric operation list",
+          "url": "https://learn.microsoft.com/en-us/fabric/admin/operation-list"
+        },
+        {
+          "title": "Learn: Workspace identity",
+          "url": "https://learn.microsoft.com/en-us/fabric/security/workspace-identity"
+        },
+        {
+          "title": "Learn: AADServicePrincipalSignInLogs table",
+          "url": "https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/aadserviceprincipalsigninlogs"
+        },
+        {
+          "title": "Learn: Fabric capacity overview events",
+          "url": "https://learn.microsoft.com/en-us/fabric/real-time-hub/explore-fabric-capacity-overview-events"
+        },
+        {
+          "title": "Learn: Azure permissions for analytics",
+          "url": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/analytics"
+        }
+      ]
+    },
+    {
+      "id": "UC-39",
+      "theme": "G",
+      "title": "Data-plane telemetry: OneLake diagnostics, workspace monitoring and SQL audit",
+      "status": "OneLake diagnostics: GA; workspace monitoring: Preview",
+      "trial": "Partial",
+      "effort": "Medium",
+      "value": "Medium",
+      "confidence": "Medium",
+      "recommended": false,
+      "what": "Three sources that tell you WHO touches the data inside Fabric. None of them reaches Sentinel natively: you move them with a notebook and UC-01, or query them inside Fabric.",
+      "how": [
+        "**OneLake diagnostics:** workspace setting 'Add diagnostic events to a lakehouse'. Writes hourly `PT1H.json` files to the chosen lakehouse and takes up to 1 h to start. Fields: `executingUPN`, `operationName`, `originatingApp`, `callerIPAddress`, `httpStatusCode` and `isShortcut`. Learn no longer marks it as preview.",
+        "Inferred rules, no official equivalent: read bursts, unexpected `originatingApp`, 401/403 errors and mass deletes (T1530, T1485).",
+        "**Workspace monitoring:** sends workspace item telemetry to an Eventhouse (30 days retention, no backfill). Dashboard templates in `microsoft/fabric-toolbox` (`monitoring/workspace-monitoring-dashboards`) and `fabric-samples`. Still preview.",
+        "**Warehouse SQL audit:** .XEL files you read with `sys.fn_get_audit_file_v2`. Off by default."
+      ],
+      "watch_out": [
+        "The target lakehouse must be on the same capacity as the workspaces, and OneLake diagnostics turns off if the workspace moves capacity. Turning it on or off generates `ModifyOneLakeDiagnosticSettings` in the Microsoft 365 security log.",
+        "If the tenant admin disables 'Include end-user identifiers in OneLake diagnostic logs', new events lose `executingUPN` and the caller IP, and per-user rules stop working. Events can be made immutable for forensics.",
+        "I didn't check which of these features can be turned on in a trial.",
+        "The `isShortcut` field suggests shortcut access is logged, but that needs checking (my inference)."
+      ],
+      "sources": [
+        {
+          "title": "Learn: OneLake diagnostics overview",
+          "url": "https://learn.microsoft.com/en-us/fabric/onelake/onelake-diagnostics-overview"
+        },
+        {
+          "title": "Learn: Workspace monitoring overview",
+          "url": "https://learn.microsoft.com/en-us/fabric/fundamentals/workspace-monitoring-overview"
+        },
+        {
+          "title": "Learn: Warehouse SQL audit logs",
+          "url": "https://learn.microsoft.com/en-us/fabric/data-warehouse/sql-audit-logs"
+        },
+        {
+          "title": "Fabric blog: OneLake diagnostics",
+          "url": "https://blog.fabric.microsoft.com/en-us/blog/gain-end-to-end-visibility-into-data-activity-using-onelake-diagnostics"
+        },
+        {
+          "title": "GitHub: microsoft/fabric-toolbox",
+          "url": "https://github.com/microsoft/fabric-toolbox"
+        },
+        {
+          "title": "GitHub: microsoft/fabric-samples",
+          "url": "https://github.com/microsoft/fabric-samples"
+        }
+      ]
+    },
+    {
+      "id": "UC-40",
+      "theme": "H",
+      "title": "OneLake security (RLS and CLS) to get least privilege back on mirrored data",
+      "status": "GA (to be confirmed in Learn)",
+      "trial": "Partial",
+      "effort": "Medium",
+      "value": "High",
+      "confidence": "Medium",
+      "recommended": false,
+      "what": "When Log Analytics data lands in the mirror, its access control stays behind: table-level RBAC, table protection and Log Analytics RLS/CLS don't carry over to Fabric. OneLake security (data access roles with row- and column-level security) is how you get least privilege back, for example so a role can see `SigninLogs` without IPs, or only for one department.",
+      "how": [
+        "Data access roles (they only grant, never deny) with RLS and CLS per table.",
+        "Audit role changes with `CreateOrUpdateDataAccessRoles` and `UpdateArtifactRoles` (fits with UC-35)."
+      ],
+      "watch_out": [
+        "RLS doesn't support dynamic or multi-table queries, and you shouldn't mix CLS and RLS.",
+        "Workspace Admin, Member and Contributor are NOT restricted. Viewers only see what the roles give them.",
+        "Not verified: that RLS and CLS apply to shortcuts pointing at mirrored items, and that it works on a trial.",
+        "The GA status comes from Fabric Community posts; confirm it in Learn."
+      ],
+      "sources": [
+        {
+          "title": "Learn: Get started with OneLake security",
+          "url": "https://learn.microsoft.com/en-us/fabric/onelake/security/get-started-security"
+        },
+        {
+          "title": "Learn: Table, column and row security",
+          "url": "https://learn.microsoft.com/en-us/fabric/onelake/security/table-column-row-security"
+        },
+        {
+          "title": "Learn: OneLake security integrations",
+          "url": "https://learn.microsoft.com/en-us/fabric/onelake/security/onelake-security-integrations-overview"
+        },
+        {
+          "title": "Fabric Community: What's new in OneLake (FabCon 2026)",
+          "url": "https://community.fabric.microsoft.com/blog/fbc_fabricupdatesblogs/fabcon-and-sqlcon-2026-what%E2%80%99s-new-in-microsoft-onelake/5172235"
+        }
+      ]
+    },
+    {
+      "id": "UC-41",
+      "theme": "H",
+      "title": "The Purview layer: labels and DLP, DSPM, Defender for Cloud Apps and Defender for Cloud",
+      "status": "Mixed; DLP 'Restrict access': Preview",
+      "trial": "Partial",
+      "effort": "Medium",
+      "value": "Medium",
+      "confidence": "Medium",
+      "recommended": false,
+      "what": "Data protection controls around Fabric and how they look from Sentinel and Defender. Each piece has its own licensing and maturity.",
+      "how": [
+        "**Sensitivity labels and DLP:** DLP policies cover semantic models, lakehouses, warehouses, KQL databases and mirrored databases (licensing not verified). The 'Restrict access' action is preview.",
+        "**Purview DSPM:** oversharing and DSPM for AI. Reportedly DSPM for AI needs Purview data governance enterprise (not verified).",
+        "**Defender for Cloud Apps:** alerts like 'Suspicious share' and 'Mass share of reports', and events in `CloudAppEvents`. The exact Fabric ActionType isn't verified. MDCA has a free trial.",
+        "**Defender for Cloud (DSPM):** I found no evidence that it covers OneLake."
+      ],
+      "watch_out": [
+        "Insider Risk Management can't be demoed cheaply: it needs pay-as-you-go and an IRM licence.",
+        "Classic Purview is being retired (maintenance only, no new accounts), so I left out the Sentinel solution for Purview (`MicrosoftAzurePurview`, `PurviewDataSensitivityLogs`), which depends on it."
+      ],
+      "sources": [
+        {
+          "title": "Learn: DLP for Power BI and Fabric",
+          "url": "https://learn.microsoft.com/en-us/purview/dlp-powerbi-get-started"
+        },
+        {
+          "title": "Learn: Monitor DLP in Fabric",
+          "url": "https://learn.microsoft.com/en-us/fabric/governance/data-loss-prevention-monitor"
+        },
+        {
+          "title": "Learn: DSPM oversharing",
+          "url": "https://learn.microsoft.com/en-us/purview/data-security-posture-management-oversharing"
+        },
+        {
+          "title": "Learn: DSPM for AI considerations",
+          "url": "https://learn.microsoft.com/en-us/purview/dspm-for-ai-considerations"
+        },
+        {
+          "title": "Learn: CloudAppEvents table",
+          "url": "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-cloudappevents-table"
+        },
+        {
+          "title": "Learn: Defender for Cloud data security posture",
+          "url": "https://learn.microsoft.com/en-us/azure/defender-for-cloud/concept-data-security-posture"
+        },
+        {
+          "title": "Learn: Insider Risk Management policy indicators",
+          "url": "https://learn.microsoft.com/en-us/purview/insider-risk-management-settings-policy-indicators"
+        }
+      ]
+    },
+    {
+      "id": "UC-42",
+      "theme": "H",
+      "title": "MSSP and multi-tenant: one mirror per customer (reference only)",
+      "status": "Defender cross-tenant delegated access: GA",
+      "trial": "No",
+      "effort": "High",
+      "value": "Low",
+      "confidence": "Medium",
+      "recommended": false,
+      "what": "For an MSSP or a group with several tenants: one mirror item per customer (cross-tenant needs a service principal) and a central Eventhouse with RLS per customer. Reference only: a single-tenant lab can't show it.",
+      "how": [
+        "One Azure Monitor mirror per customer and a central Eventhouse with per-customer RLS."
+      ],
+      "watch_out": [
+        "Can't be demoed without a second tenant.",
+        "Defender cross-tenant delegated access went GA in October 2026, per the Tech Community blog."
+      ],
+      "sources": [
+        {
+          "title": "Tech Community: Cross-tenant delegated access (GA)",
+          "url": "https://techcommunity.microsoft.com/blog/microsoftsentinelblog/expanded-cross-tenant-delegated-access-in-microsoft-defender-is-generally-availa/4565941"
+        }
+      ]
+    }
+  ],
+  "gotchas": [
+    "**Fabric trials expire.** When a trial ends, non-Power BI items go inactive and their content is kept for 7 days in OneLake; you reactivate them by assigning the workspace to a paid F or P capacity. If you cancel the trial, those items become unusable and can be deleted after 7 days. Export notebooks and data before that.",
+    "**The mirror has limits.** It only brings new data from the moment you turn it on (no backfill) and it's read-only; `_ResourceId`, `_SubscriptionId` and `Type` are missing. Log Analytics RBAC, table protection and RLS/CLS don't carry over to Fabric: you need OneLake security (UC-40). The tenant admin has to enable it and deleting data takes two operations. Schemas can differ between the lake copy and the Analytics copy (e.g. `Location` vs `LocationDetails`, no `Status`): check with `getschema`. A follower KQL database or a shortcut has no materialized views or update policies.",
+    "**No outbound access protection or public access block,** or the mirror may stop working. This comes from a community repo README; I didn't find it in Learn.",
+    "**Many community lab use cases need tables a typical mirror doesn't have:** `SecurityIncident`, `SecurityAlert`, `IdentityInfo`, `Email*` and `Device*`. Most of the ~200 tiles in the community dashboards use Defender tables.",
+    "**Keep Sentinel and Fabric in the same region if you can.** Different regions can mean egress cost; Learn recommends the same region, and the export job storage must be in the workspace region.",
+    "**Community repos:** `davidalonsod/Dalonso-Security-Repo` is a single-author project; its README mentions folders that don't exist (`kql-jobs/`, `data-agent/`). Use it as inspiration. `bs021558/Data-Processing-for-Sentinel-using-Fabric` is GPL-3.0: be careful reusing code.",
+    "**Fabric Graph:** no Map or Struct (use `PARSE_JSON_STRING`), OneLake security doesn't apply to graphs yet, and the data agent over graphs isn't available on a trial.",
+    "**Real-Time Dashboards:** every viewer sees the same data; the connection must match the exact cluster URI; unused connections expire after 90 days; they can't be embedded in a Power BI tab in Teams. The KQL activity default timeout is 20 min.",
+    "**None of this was tested end to end.** Most KQL in the cards is a sketch: this is research, not a validated content pack (posts 16 and 17 are the parts I actually built)."
+  ],
+  "retired": [
+    "DCR destination 'Send data to Fabric and ADX (Preview)': retired on 2026-09-01. Replaced by Mirrored Azure Monitor.",
+    "Real-Time Intelligence Anomaly Detection item: no new items from 2026-12-01; events stop after 2027-01-01 and remaining items are deleted. Eventhouse data isn't touched. Alternatives: `series_decompose_anomalies()` (UC-16) or your own Isolation Forest (post 16).",
+    "Foundry 'Fabric data agent' tool: deprecated on 2026-11-06. Replaced by the Fabric IQ tool (preview).",
+    "`AIAgentsInfo` → `AgentsInfo` (the old name stayed accessible until 2026-07-01).",
+    "`AADSignInEventsBeta` and `AADSpnSignInEventsBeta` → `EntraIdSignInEvents` and `EntraIdSpnSignInEvents`.",
+    "`ThreatIntelligenceIndicator` → `ThreatIntelIndicators` and `ThreatIntelObjects`. The old indicator upload API is deprecated (UC-05 uses the new one).",
+    "Old Agent 365 observability SDK → Microsoft OpenTelemetry Distro.",
+    "Sentinel in the Azure portal is retired after 2027-03-31 (move to the Defender portal).",
+    "HTTP Data Collector API: deprecated in favour of the Logs Ingestion API.",
+    "Classic Purview (Data Map and the old Unified Catalog): retirement announced, maintenance only, no new accounts. The Sentinel solution for Purview (`MicrosoftAzurePurview`, `PurviewDataSensitivityLogs`) depends on it. Classic DSPM and DSPM for AI are being replaced by new versions.",
+    "Defender for Cloud Apps 'Files' page: deprecated since 2024-09-01. The 'Power BI Administrator' role is now called Fabric Administrator. Old warehouse audit operations were consolidated."
+  ],
+  "unverified": [
+    "Insider Risk Management retirement: one search result mentioned it, only as a snippet. Not confirmed, so UC-41 doesn't mention it.",
+    "Security Copilot and Agent 365 pricing: only seen in search results or third-party sites. Check the official pricing pages.",
+    "Sentinel MCP billing details (UC-23): collected during research, not double-checked.",
+    "`UnifiedAgentObservability` isn't documented in Learn.",
+    "Whether the `EntraUsers`, `EntraGroups`, `EntraMembers` and `EntraServicePrincipals` system tables exist in a given tenant.",
+    "Whether `SecurityIncident`, `SecurityAlert` and `LAQueryLogs` can be mirrored (the mirror wizard tells you).",
+    "Whether federation works when Sentinel and Fabric are in different regions: not documented.",
+    "Whether OneLake security (RLS and CLS) applies to mirrored tables and to shortcuts.",
+    "Whether the Real-Time hub 'Azure diagnostics' source covers Entra, and whether an Eventhouse works as an `adx()` target or as a Security Copilot Kusto plugin.",
+    "Whether federation, workspace monitoring, OneLake diagnostics, the remote Eventhouse MCP, NL2GQL, UDFs and ontologies work on a trial capacity.",
+    "Data agent as a Security Copilot plugin, or direct Security Copilot integration with lake notebooks: no evidence found. Fabric Maps with security data: no source.",
+    "OneLake security GA: from Fabric Community posts that weren't reachable from automated checks."
+  ],
+  "discarded": [
+    "Sentinel notebooks on Synapse or Azure ML: obsolete.",
+    "Sentinel detection-as-code (Repositories): nothing to do with Fabric.",
+    "UEBA behaviours and anomalies: native to Sentinel, weak link to Fabric.",
+    "Repos with look-alike names or that just copy Learn.",
+    "Community repos whose queries use columns that don't exist in the tables."
+  ]
+}

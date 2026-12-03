@@ -22,6 +22,9 @@ All screenshots come from a demo tenant, and names/IDs are replaced with `contos
 | 12 | [108 use cases for new data sources](posts/12-new-data-sources-use-cases/) | Sentinel | Local HTML catalog |
 | 13 | [Unused Entra apps](posts/13-entra-unused-apps/) | Entra ID | Entra admin center |
 | 15 | [Workbooks as code (with tests)](posts/15-workbooks-as-code/) | All | Node.js |
+| 16 | [Fabric as a SOC analytics playground](posts/16-fabric-soc-analytics/) | Fabric + Sentinel | Fabric portal |
+| 17 | [Protecting Fabric with Sentinel: 6 detections](posts/17-protect-fabric-with-sentinel/) | Sentinel + Entra + Power BI | Defender portal |
+| 18 | [42 Fabric + Sentinel use cases (catalogue)](posts/18-fabric-sentinel-use-cases/) | Fabric + Sentinel | HTML |
 
 ## Repo layout
 

@@ -1,0 +1,500 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "workspace": {
+      "type": "string",
+      "metadata": {
+        "description": "Name of the Log Analytics workspace where Microsoft Sentinel is enabled"
+      }
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "apiVersion": "2025-10-01-preview",
+      "name": "[concat(parameters('workspace'), '/Microsoft.SecurityInsights/5a33ac88-0fb4-5870-a12f-1069db87cde5')]",
+      "kind": "Scheduled",
+      "properties": {
+        "displayName": "Fabric | Fabric Administrator role assigned or activated (Entra)",
+        "description": "UC-36. Detects when the Entra role Fabric Administrator (formerly Power BI Administrator, template ID a9ea8996-122f-4c74-9520-8edcd192826c) is assigned permanently, assigned as eligible, assigned through PIM or activated. The role has full control of Fabric and Power BI. The match is by role template ID, not by name. Add legitimate role-management automation to the AllowedActors list at the top of the query (lowercase).",
+        "severity": "High",
+        "enabled": true,
+        "query": "let FabricAdminRoleId = \"a9ea8996-122f-4c74-9520-8edcd192826c\";\nlet AllowedActors = dynamic([]);\nAuditLogs\n| where TimeGenerated >= ago(66m)\n| where Category == \"RoleManagement\" and Result == \"success\"\n| where OperationName has_any (\"Add member to role\", \"Add eligible member to role\") and OperationName !has \"requested\"\n| where tostring(TargetResources) has FabricAdminRoleId or tostring(AdditionalDetails) has FabricAdminRoleId\n| extend Actor = tostring(coalesce(InitiatedBy.user.userPrincipalName, InitiatedBy.app.displayName)), ActorUpn = tostring(InitiatedBy.user.userPrincipalName), ActorObjectId = tostring(InitiatedBy.user.id), ActorApp = tostring(InitiatedBy.app.displayName), ActorIpAddress = tostring(InitiatedBy.user.ipAddress)\n| where not(set_has_element(AllowedActors, tolower(Actor)))\n| mv-expand Target = TargetResources\n| where tostring(Target.type) in~ (\"User\", \"Group\", \"ServicePrincipal\")\n| extend MemberUpn = tostring(Target.userPrincipalName), MemberObjectId = tostring(Target.id), MemberName = tostring(coalesce(Target.userPrincipalName, Target.displayName, Target.id))\n| extend AssignmentType = case(OperationName has \"eligible\", \"Eligible (PIM)\", OperationName has \"outside of PIM\", \"Permanent, outside PIM\", OperationName has \"PIM activation\", \"PIM activation\", \"Active\")\n| summarize arg_max(TimeGenerated, *) by CorrelationId, MemberObjectId\n| project TimeGenerated, Actor, ActorUpn, ActorObjectId, ActorApp, ActorIpAddress, MemberName, MemberUpn, MemberObjectId, AssignmentType, OperationName, CorrelationId",
+        "queryFrequency": "PT1H",
+        "queryPeriod": "PT1H",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT1H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "PrivilegeEscalation",
+          "Persistence"
+        ],
+        "techniques": [
+          "T1098"
+        ],
+        "incidentConfiguration": {
+          "createIncident": true,
+          "groupingConfiguration": {
+            "enabled": false,
+            "reopenClosedIncident": false,
+            "lookbackDuration": "PT5H",
+            "matchingMethod": "AllEntities",
+            "groupByEntities": [],
+            "groupByAlertDetails": [],
+            "groupByCustomDetails": []
+          }
+        },
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        },
+        "entityMappings": [
+          {
+            "entityType": "Account",
+            "fieldMappings": [
+              {
+                "identifier": "FullName",
+                "columnName": "MemberUpn"
+              },
+              {
+                "identifier": "AadUserId",
+                "columnName": "MemberObjectId"
+              }
+            ]
+          },
+          {
+            "entityType": "Account",
+            "fieldMappings": [
+              {
+                "identifier": "FullName",
+                "columnName": "ActorUpn"
+              },
+              {
+                "identifier": "AadUserId",
+                "columnName": "ActorObjectId"
+              }
+            ]
+          },
+          {
+            "entityType": "CloudApplication",
+            "fieldMappings": [
+              {
+                "identifier": "Name",
+                "columnName": "ActorApp"
+              }
+            ]
+          },
+          {
+            "entityType": "IP",
+            "fieldMappings": [
+              {
+                "identifier": "Address",
+                "columnName": "ActorIpAddress"
+              }
+            ]
+          }
+        ],
+        "customDetails": {
+          "AssignmentType": "AssignmentType",
+          "Actor": "Actor",
+          "OperationName": "OperationName"
+        },
+        "alertDetailsOverride": {
+          "alertDisplayNameFormat": "Fabric Administrator role {{AssignmentType}} for {{MemberName}} by {{Actor}}"
+        },
+        "subTechniques": [
+          "T1098.003"
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "apiVersion": "2025-10-01-preview",
+      "name": "[concat(parameters('workspace'), '/Microsoft.SecurityInsights/f3a6eee0-c9b0-5eb5-b783-28042ff628cc')]",
+      "kind": "Scheduled",
+      "properties": {
+        "displayName": "Fabric | Credential or consent added to an application (Fabric service principals)",
+        "description": "UC-36. Detects new credentials or consent on applications and service principals: Add service principal credentials, Certificates and secrets management (create and update application) and Consent to application. Service principals with Fabric API access and workspace identities are persistence paths. About 1 event in the previous 30 days in this tenant. Add legitimate automation to the AllowedActors list at the top of the query (lowercase).",
+        "severity": "Medium",
+        "enabled": true,
+        "query": "let AllowedActors = dynamic([]);\nAuditLogs\n| where TimeGenerated >= ago(66m)\n| where Result == \"success\"\n| where OperationName in~ (\"Add service principal credentials\", \"Consent to application\") or OperationName has \"Certificates and secrets management\"\n| extend Actor = tostring(coalesce(InitiatedBy.user.userPrincipalName, InitiatedBy.app.displayName)), ActorUpn = tostring(InitiatedBy.user.userPrincipalName), ActorObjectId = tostring(InitiatedBy.user.id), ActorApp = tostring(InitiatedBy.app.displayName), ActorIpAddress = tostring(InitiatedBy.user.ipAddress)\n| where not(set_has_element(AllowedActors, tolower(Actor)))\n| extend TargetApp = tostring(TargetResources[0].displayName), TargetObjectId = tostring(TargetResources[0].id)\n| project TimeGenerated, Actor, ActorUpn, ActorObjectId, ActorApp, ActorIpAddress, OperationName, TargetApp, TargetObjectId, CorrelationId",
+        "queryFrequency": "PT1H",
+        "queryPeriod": "PT1H",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT1H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "Persistence",
+          "PrivilegeEscalation"
+        ],
+        "techniques": [
+          "T1098"
+        ],
+        "incidentConfiguration": {
+          "createIncident": true,
+          "groupingConfiguration": {
+            "enabled": false,
+            "reopenClosedIncident": false,
+            "lookbackDuration": "PT5H",
+            "matchingMethod": "AllEntities",
+            "groupByEntities": [],
+            "groupByAlertDetails": [],
+            "groupByCustomDetails": []
+          }
+        },
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        },
+        "entityMappings": [
+          {
+            "entityType": "Account",
+            "fieldMappings": [
+              {
+                "identifier": "FullName",
+                "columnName": "ActorUpn"
+              },
+              {
+                "identifier": "AadUserId",
+                "columnName": "ActorObjectId"
+              }
+            ]
+          },
+          {
+            "entityType": "CloudApplication",
+            "fieldMappings": [
+              {
+                "identifier": "Name",
+                "columnName": "ActorApp"
+              }
+            ]
+          },
+          {
+            "entityType": "IP",
+            "fieldMappings": [
+              {
+                "identifier": "Address",
+                "columnName": "ActorIpAddress"
+              }
+            ]
+          }
+        ],
+        "customDetails": {
+          "OperationName": "OperationName",
+          "TargetApp": "TargetApp",
+          "TargetObjectId": "TargetObjectId"
+        },
+        "alertDetailsOverride": {
+          "alertDisplayNameFormat": "{{OperationName}} on {{TargetApp}} by {{Actor}}"
+        },
+        "subTechniques": [
+          "T1098.001"
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "apiVersion": "2025-10-01-preview",
+      "name": "[concat(parameters('workspace'), '/Microsoft.SecurityInsights/c0c20200-490a-56ee-ba8b-e1e66b84f972')]",
+      "kind": "Scheduled",
+      "properties": {
+        "displayName": "Fabric | Fabric resource sign-in without Conditional Access or MFA",
+        "description": "UC-37. Detects successful sign-ins to the Fabric resources (Power BI Service, Azure Data Explorer, Azure SQL Database, Azure Cosmos DB) where no Conditional Access policy was applied or only single-factor authentication was used: the gap an AiTM or stolen-token attack would use. Azure Storage is excluded because many applications use it and the signal is diluted (it is still in the coverage hunting query). Report-only policy results are not counted here, only enforced ones.",
+        "severity": "Medium",
+        "enabled": true,
+        "query": "let FabricResourceIds = dynamic([\"00000009-0000-0000-c000-000000000000\", \"2746ea77-4702-4b45-80ca-3c97e680e8b7\", \"022907d3-0f1b-48f7-badc-1ba6abab6d66\", \"a232010e-820c-4083-83bb-3ace5fc29d0b\"]);\nlet FabricResourceNames = dynamic([\"Power BI Service\", \"Azure Data Explorer\", \"Azure SQL Database\", \"Azure Cosmos DB\"]);\nunion SigninLogs, AADNonInteractiveUserSignInLogs\n| where TimeGenerated >= ago(66m)\n| where ResultType == \"0\" and (ResourceIdentity in (FabricResourceIds) or ResourceDisplayName in~ (FabricResourceNames))\n| where ConditionalAccessStatus == \"notApplied\" or AuthenticationRequirement == \"singleFactorAuthentication\"\n| extend Gap = iff(ConditionalAccessStatus == \"notApplied\", \"No Conditional Access policy applied\", \"Single-factor authentication\")\n| summarize Signins = count(), Gaps = make_set(Gap), SampleApps = make_set(AppDisplayName, 5), FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated) by UserPrincipalName, UserId, ResourceDisplayName, ResourceIdentity, IPAddress \n| project TimeGenerated = LastSeen, UserPrincipalName, UserId, ResourceDisplayName, ResourceIdentity, IPAddress, Signins, Gaps, SampleApps, FirstSeen, LastSeen",
+        "queryFrequency": "PT1H",
+        "queryPeriod": "PT1H",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT1H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "InitialAccess",
+          "CredentialAccess"
+        ],
+        "techniques": [
+          "T1078",
+          "T1528"
+        ],
+        "incidentConfiguration": {
+          "createIncident": true,
+          "groupingConfiguration": {
+            "enabled": false,
+            "reopenClosedIncident": false,
+            "lookbackDuration": "PT5H",
+            "matchingMethod": "AllEntities",
+            "groupByEntities": [],
+            "groupByAlertDetails": [],
+            "groupByCustomDetails": []
+          }
+        },
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        },
+        "entityMappings": [
+          {
+            "entityType": "Account",
+            "fieldMappings": [
+              {
+                "identifier": "FullName",
+                "columnName": "UserPrincipalName"
+              },
+              {
+                "identifier": "AadUserId",
+                "columnName": "UserId"
+              }
+            ]
+          },
+          {
+            "entityType": "IP",
+            "fieldMappings": [
+              {
+                "identifier": "Address",
+                "columnName": "IPAddress"
+              }
+            ]
+          },
+          {
+            "entityType": "CloudApplication",
+            "fieldMappings": [
+              {
+                "identifier": "AppId",
+                "columnName": "ResourceIdentity"
+              }
+            ]
+          }
+        ],
+        "customDetails": {
+          "Gaps": "Gaps",
+          "Signins": "Signins",
+          "SampleApps": "SampleApps"
+        },
+        "alertDetailsOverride": {
+          "alertDisplayNameFormat": "Fabric sign-in gap: {{ResourceDisplayName}} for {{UserPrincipalName}} from {{IPAddress}}"
+        },
+        "subTechniques": [
+          "T1078.004"
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "apiVersion": "2025-10-01-preview",
+      "name": "[concat(parameters('workspace'), '/Microsoft.SecurityInsights/75e9519c-b489-5d95-b661-a65b50a80b81')]",
+      "kind": "Scheduled",
+      "properties": {
+        "displayName": "Fabric | Mass export of Power BI / Fabric data by one user",
+        "description": "UC-35. Detects mass export of Power BI and Fabric data by one user: export-class activities (ExportReport, ExportArtifact, ExportArtifactDownload, ExportTile, ExportDataflow, ExportActivityEvents, DownloadReport, AnalyzeInExcel, PrintReport, PrintDashboard) at or above the Threshold (3, tunable at the top of the query) within one hour. PowerBIActivity arrives 30-40 minutes after the event, so the rule looks back 6 hours and alerts only on rows ingested since the previous run. Add approved bulk exporters to AllowedActors (lowercase UPN).",
+        "severity": "Medium",
+        "enabled": true,
+        "query": "let Threshold = 3;\nlet AllowedActors = dynamic([]);\nPowerBIActivity\n| where TimeGenerated >= ago(6h)\n| where Activity in~ (\"ExportReport\", \"ExportArtifact\", \"ExportArtifactDownload\", \"ExportTile\", \"ExportDataflow\", \"ExportActivityEvents\", \"DownloadReport\", \"AnalyzeInExcel\", \"PrintReport\", \"PrintDashboard\")\n| where ActorName contains \"@\" and not(set_has_element(AllowedActors, tolower(ActorName)))\n| extend Item = coalesce(ItemName, ReportName, DatasetName)\n| summarize Exports = count(), Items = dcountif(Item, isnotempty(Item)), SampleItems = make_set_if(Item, isnotempty(Item), 5), Activities = make_set(Activity, 10), IPAddress = take_anyif(SrcIpAddr, isnotempty(SrcIpAddr)), FirstEvent = min(TimeGenerated), LastEvent = max(TimeGenerated), LastIngested = max(ingestion_time()) by ActorName, ExportHour = bin(TimeGenerated, 1h)\n| where Exports >= Threshold\n| where LastIngested >= ago(65m)\n| project TimeGenerated = LastEvent, ActorName, IPAddress, Exports, Items, SampleItems, Activities, ExportHour, FirstEvent",
+        "queryFrequency": "PT1H",
+        "queryPeriod": "PT6H",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT1H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "Exfiltration",
+          "Collection"
+        ],
+        "techniques": [
+          "T1567",
+          "T1530"
+        ],
+        "incidentConfiguration": {
+          "createIncident": true,
+          "groupingConfiguration": {
+            "enabled": true,
+            "reopenClosedIncident": false,
+            "lookbackDuration": "PT5H",
+            "matchingMethod": "Selected",
+            "groupByEntities": [
+              "Account"
+            ],
+            "groupByAlertDetails": [],
+            "groupByCustomDetails": []
+          }
+        },
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        },
+        "entityMappings": [
+          {
+            "entityType": "Account",
+            "fieldMappings": [
+              {
+                "identifier": "FullName",
+                "columnName": "ActorName"
+              }
+            ]
+          },
+          {
+            "entityType": "IP",
+            "fieldMappings": [
+              {
+                "identifier": "Address",
+                "columnName": "IPAddress"
+              }
+            ]
+          }
+        ],
+        "customDetails": {
+          "Exports": "Exports",
+          "Items": "Items",
+          "Activities": "Activities",
+          "SampleItems": "SampleItems"
+        },
+        "alertDetailsOverride": {
+          "alertDisplayNameFormat": "Mass export from Power BI / Fabric: {{Exports}} export events by {{ActorName}}"
+        }
+      }
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "apiVersion": "2025-10-01-preview",
+      "name": "[concat(parameters('workspace'), '/Microsoft.SecurityInsights/94a0b38d-ba2a-5d21-9e9d-014f792b52f5')]",
+      "kind": "Scheduled",
+      "properties": {
+        "displayName": "Fabric | Power BI / Fabric data exposed outside the tenant",
+        "description": "UC-35. Detects data leaving the tenant through Power BI and Fabric: a report published to the web (PublishToWebReport), an external data share created or updated (CreateExternalDataShare, CreateDataSharing, UpdateDataSharing) and Share* activities whose recipients are guests (#EXT#) or outside TenantDomains. Set TenantDomains at the top of the query to the verified domains of the tenant. Logic validated with synthetic events only: this tenant has no such events yet.",
+        "severity": "High",
+        "enabled": true,
+        "query": "let AllowedActors = dynamic([]);\nlet TenantDomains = dynamic([\"contoso.onmicrosoft.com\"]);\nlet Direct = PowerBIActivity\n| where TimeGenerated >= ago(6h)\n| where ingestion_time() >= ago(65m)\n| where Activity in~ (\"PublishToWebReport\", \"CreateExternalDataShare\", \"CreateDataSharing\", \"UpdateDataSharing\")\n| extend ExposureType = iff(Activity =~ \"PublishToWebReport\", \"Report published to the web\", \"External data share created or updated\"), ExternalRecipients = dynamic([]);\nlet Shared = PowerBIActivity\n| where TimeGenerated >= ago(6h)\n| where ingestion_time() >= ago(65m)\n| where Activity in~ (\"ShareReport\", \"ShareDashboard\", \"ShareDataset\", \"ShareArtifact\", \"ShareWarehouse\", \"ShareDatamart\", \"ShareLakehouseTable\")\n| mv-expand Recipient = extract_all(@\"([A-Za-z0-9._%+#\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,})\", tostring(SharingInformation)) to typeof(string)\n| where isnotempty(Recipient)\n| where Recipient contains \"#EXT#\" or not(set_has_element(TenantDomains, tolower(tostring(split(Recipient, \"@\")[1]))))\n| summarize ExternalRecipients = make_set(Recipient, 10), arg_max(TimeGenerated, *) by ActivityId\n| extend ExposureType = \"Shared with an external recipient\";\nunion Direct, Shared\n| extend Actor = ActorName, ActorUpn = iff(ActorName contains \"@\", ActorName, \"\")\n| where not(set_has_element(AllowedActors, tolower(Actor)))\n| project TimeGenerated, Actor, ActorUpn, IPAddress = SrcIpAddr, Activity, ExposureType, ExternalRecipients, ItemName, ReportName, PbiWorkspaceName, ObjectId, ActivityId",
+        "queryFrequency": "PT1H",
+        "queryPeriod": "PT6H",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT1H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "Exfiltration"
+        ],
+        "techniques": [
+          "T1537",
+          "T1567"
+        ],
+        "incidentConfiguration": {
+          "createIncident": true,
+          "groupingConfiguration": {
+            "enabled": false,
+            "reopenClosedIncident": false,
+            "lookbackDuration": "PT5H",
+            "matchingMethod": "AllEntities",
+            "groupByEntities": [],
+            "groupByAlertDetails": [],
+            "groupByCustomDetails": []
+          }
+        },
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        },
+        "entityMappings": [
+          {
+            "entityType": "Account",
+            "fieldMappings": [
+              {
+                "identifier": "FullName",
+                "columnName": "ActorUpn"
+              }
+            ]
+          },
+          {
+            "entityType": "IP",
+            "fieldMappings": [
+              {
+                "identifier": "Address",
+                "columnName": "IPAddress"
+              }
+            ]
+          }
+        ],
+        "customDetails": {
+          "ExposureType": "ExposureType",
+          "Activity": "Activity",
+          "ExternalRecipients": "ExternalRecipients",
+          "ItemName": "ItemName",
+          "PbiWorkspaceName": "PbiWorkspaceName"
+        },
+        "alertDetailsOverride": {
+          "alertDisplayNameFormat": "Fabric data exposure: {{ExposureType}} by {{Actor}}"
+        }
+      }
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "apiVersion": "2025-10-01-preview",
+      "name": "[concat(parameters('workspace'), '/Microsoft.SecurityInsights/6b279eb2-8f9c-5c47-ad0a-9ce894c0d712')]",
+      "kind": "Scheduled",
+      "properties": {
+        "displayName": "Fabric | Fabric / Power BI control-plane change (tenant settings, capacity, DLP, protections)",
+        "description": "UC-35. Detects control-plane changes in Fabric and Power BI that weaken governance or widen administrator access: tenant settings (UpdatedAdminFeatureSwitch), capacity administration, DLP and Fabric policy changes, workspace encryption or access protection disabled, administrator access to workspaces through the admin API or personal workspaces, and tenant keys. Operation names come from the public Fabric operation list. Logic validated with synthetic events only. Add approved automation to AllowedActors (lowercase).",
+        "severity": "Medium",
+        "enabled": true,
+        "query": "let AllowedActors = dynamic([]);\nPowerBIActivity\n| where TimeGenerated >= ago(6h)\n| where ingestion_time() >= ago(65m)\n| where Activity in~ (\"UpdatedAdminFeatureSwitch\", \"UpdateCapacityAdmins\", \"UpdateCapacityUsersAssignment\", \"ChangeCapacityState\", \"UpdateCapacityCustomSettings\", \"SetCapacityTenantKey\", \"UpdateTenantDlpPolicies\", \"UpdatedFabricPolicyRules\", \"CreatedFabricPolicyRule\", \"DeletedFabricPolicyRule\", \"DeactivatedPolicySet\", \"UpdateDatasourceShareTenantPolicy\", \"UpdateGatewayTenantPolicy\", \"DisableWorkspaceEncryption\", \"DisableWorkspaceOutboundAccessProtection\", \"DisableWorkspaceInboundAccessProtection\", \"ExternalDataSharesBypassForWorkspaceEnabled\", \"AddAdminPersonalWorkspaceAccess\", \"AddWorkspaceRoleViaAdminApi\", \"UpdateWorkspaceRoleViaAdminApi\", \"DeleteWorkspacesPermanentlyAsAdmin\", \"DeleteWorkspaceViaAdminApi\", \"DisableWorkspaceViaAdminApi\", \"AddTenantKey\", \"RotateTenantKey\")\n| extend Actor = ActorName, ActorUpn = iff(ActorName contains \"@\", ActorName, \"\")\n| where not(set_has_element(AllowedActors, tolower(Actor)))\n| extend ChangeType = case(\n    Activity =~ \"UpdatedAdminFeatureSwitch\", \"Tenant setting changed\",\n    Activity in~ (\"UpdateCapacityAdmins\", \"UpdateCapacityUsersAssignment\", \"ChangeCapacityState\", \"UpdateCapacityCustomSettings\", \"SetCapacityTenantKey\"), \"Capacity administration changed\",\n    Activity in~ (\"UpdateTenantDlpPolicies\", \"UpdatedFabricPolicyRules\", \"CreatedFabricPolicyRule\", \"DeletedFabricPolicyRule\", \"DeactivatedPolicySet\", \"UpdateDatasourceShareTenantPolicy\", \"UpdateGatewayTenantPolicy\"), \"Governance or DLP policy changed\",\n    Activity in~ (\"DisableWorkspaceEncryption\", \"DisableWorkspaceOutboundAccessProtection\", \"DisableWorkspaceInboundAccessProtection\", \"ExternalDataSharesBypassForWorkspaceEnabled\"), \"Workspace protection weakened\",\n    Activity in~ (\"AddAdminPersonalWorkspaceAccess\", \"AddWorkspaceRoleViaAdminApi\", \"UpdateWorkspaceRoleViaAdminApi\", \"DeleteWorkspacesPermanentlyAsAdmin\", \"DeleteWorkspaceViaAdminApi\", \"DisableWorkspaceViaAdminApi\"), \"Admin override on workspaces\",\n    \"Tenant encryption key changed\")\n| project TimeGenerated, Actor, ActorUpn, IPAddress = SrcIpAddr, Activity, ChangeType, ItemName, ObjectId, SwitchState, PbiWorkspaceName, ActivityId",
+        "queryFrequency": "PT1H",
+        "queryPeriod": "PT6H",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT1H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "DefenseEvasion",
+          "Persistence",
+          "PrivilegeEscalation"
+        ],
+        "techniques": [
+          "T1562",
+          "T1098"
+        ],
+        "incidentConfiguration": {
+          "createIncident": true,
+          "groupingConfiguration": {
+            "enabled": false,
+            "reopenClosedIncident": false,
+            "lookbackDuration": "PT5H",
+            "matchingMethod": "AllEntities",
+            "groupByEntities": [],
+            "groupByAlertDetails": [],
+            "groupByCustomDetails": []
+          }
+        },
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        },
+        "entityMappings": [
+          {
+            "entityType": "Account",
+            "fieldMappings": [
+              {
+                "identifier": "FullName",
+                "columnName": "ActorUpn"
+              }
+            ]
+          },
+          {
+            "entityType": "IP",
+            "fieldMappings": [
+              {
+                "identifier": "Address",
+                "columnName": "IPAddress"
+              }
+            ]
+          }
+        ],
+        "customDetails": {
+          "ChangeType": "ChangeType",
+          "Activity": "Activity",
+          "ItemName": "ItemName",
+          "SwitchState": "SwitchState",
+          "PbiWorkspaceName": "PbiWorkspaceName"
+        },
+        "alertDetailsOverride": {
+          "alertDisplayNameFormat": "Fabric control plane: {{ChangeType}} ({{Activity}}) by {{Actor}}"
+        }
+      }
+    }
+  ]
+}

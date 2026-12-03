@@ -1,0 +1,390 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "workspace": {
+      "type": "string",
+      "metadata": {
+        "description": "Name of the Log Analytics workspace where Microsoft Sentinel is enabled"
+      }
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "apiVersion": "2025-10-01-preview",
+      "name": "[concat(parameters('workspace'), '/Microsoft.SecurityInsights/f09b6273-7ea4-5a35-a0c0-fa20f0e6b6df')]",
+      "kind": "Scheduled",
+      "properties": {
+        "displayName": "Fabric SOC | Microsoft Graph 401/403 error burst",
+        "description": "Port of Fabric detection D1 (SOC Analytics Demo). Detects 10 or more HTTP 401/403 responses from the same application and IP address within 10 minutes in Microsoft Graph activity logs, which can indicate enumeration or probing with an unauthorized identity.",
+        "severity": "Medium",
+        "enabled": true,
+        "query": "MicrosoftGraphActivityLogs\n| where TimeGenerated >= ago(66m)\n| where ResponseStatusCode in (401, 403)\n| extend Path = replace_regex(extract(@\"graph\\.microsoft\\.com/[^/]+/([^?]*)\", 1, RequestUri), @\"[0-9a-fA-F]{8}-?([0-9a-fA-F]{4}-?){3}[0-9a-fA-F]{12}\", \"{id}\")\n| extend Endpoint = tolower(strcat_array(array_slice(split(Path, \"/\"), 0, 2), \"/\"))\n| summarize Failures = count(), DistinctEndpoints = dcount(Endpoint), SampleEndpoints = make_set(Endpoint, 5), StatusCodes = make_set(ResponseStatusCode), FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated) by AppId, IPAddress, WindowStart = bin(TimeGenerated, 10m)\n| where (Failures >= 10 and DistinctEndpoints >= 2) or Failures >= 50\n| project TimeGenerated = LastSeen, AppId, IPAddress, Failures, DistinctEndpoints, SampleEndpoints, StatusCodes, FirstSeen, LastSeen",
+        "queryFrequency": "PT1H",
+        "queryPeriod": "PT1H",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT1H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "Discovery"
+        ],
+        "techniques": [
+          "T1087"
+        ],
+        "incidentConfiguration": {
+          "createIncident": true,
+          "groupingConfiguration": {
+            "enabled": false,
+            "reopenClosedIncident": false,
+            "lookbackDuration": "PT5H",
+            "matchingMethod": "AllEntities",
+            "groupByEntities": [],
+            "groupByAlertDetails": [],
+            "groupByCustomDetails": []
+          }
+        },
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        },
+        "entityMappings": [
+          {
+            "entityType": "IP",
+            "fieldMappings": [
+              {
+                "identifier": "Address",
+                "columnName": "IPAddress"
+              }
+            ]
+          },
+          {
+            "entityType": "CloudApplication",
+            "fieldMappings": [
+              {
+                "identifier": "AppId",
+                "columnName": "AppId"
+              }
+            ]
+          }
+        ],
+        "customDetails": {
+          "Failures": "Failures",
+          "DistinctEndpoints": "DistinctEndpoints",
+          "SampleEndpoints": "SampleEndpoints",
+          "StatusCodes": "StatusCodes"
+        },
+        "alertDetailsOverride": {
+          "alertDisplayNameFormat": "Graph 401/403 burst: {{Failures}} failures from app {{AppId}} at {{IPAddress}}"
+        },
+        "subTechniques": [
+          "T1087.004"
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "apiVersion": "2025-10-01-preview",
+      "name": "[concat(parameters('workspace'), '/Microsoft.SecurityInsights/857758f9-9333-58dd-b53a-8a6f2be608e2')]",
+      "kind": "Scheduled",
+      "properties": {
+        "displayName": "Fabric SOC | Password spray (interactive and non-interactive sign-ins)",
+        "description": "Port of Fabric detection D5a (SOC Analytics Demo). Detects 10 or more distinct users failing authentication with credential errors (AADSTS 50034, 50053, 50055, 50056, 50057, 50064, 50126) from the same IP address within 10 minutes.",
+        "severity": "High",
+        "enabled": true,
+        "query": "union SigninLogs, AADNonInteractiveUserSignInLogs\n| where TimeGenerated >= ago(66m)\n| where ResultType in (\"50034\", \"50053\", \"50055\", \"50056\", \"50057\", \"50064\", \"50126\") and isnotempty(IPAddress)\n| summarize DistinctUsers = dcount(UserPrincipalName), Attempts = count(), SampleUsers = make_set(UserPrincipalName, 10), SampleApps = make_set(AppDisplayName, 5), ResultTypes = make_set(ResultType), FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated) by IPAddress, WindowStart = bin(TimeGenerated, 10m)\n| where DistinctUsers >= 10\n| project TimeGenerated = LastSeen, IPAddress, DistinctUsers, Attempts, SampleUsers, SampleApps, ResultTypes, FirstSeen, LastSeen",
+        "queryFrequency": "PT1H",
+        "queryPeriod": "PT1H",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT1H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "CredentialAccess"
+        ],
+        "techniques": [
+          "T1110"
+        ],
+        "incidentConfiguration": {
+          "createIncident": true,
+          "groupingConfiguration": {
+            "enabled": false,
+            "reopenClosedIncident": false,
+            "lookbackDuration": "PT5H",
+            "matchingMethod": "AllEntities",
+            "groupByEntities": [],
+            "groupByAlertDetails": [],
+            "groupByCustomDetails": []
+          }
+        },
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        },
+        "entityMappings": [
+          {
+            "entityType": "IP",
+            "fieldMappings": [
+              {
+                "identifier": "Address",
+                "columnName": "IPAddress"
+              }
+            ]
+          }
+        ],
+        "customDetails": {
+          "DistinctUsers": "DistinctUsers",
+          "Attempts": "Attempts",
+          "SampleUsers": "SampleUsers",
+          "ResultTypes": "ResultTypes"
+        },
+        "alertDetailsOverride": {
+          "alertDisplayNameFormat": "Password spray from {{IPAddress}} against {{DistinctUsers}} users"
+        },
+        "subTechniques": [
+          "T1110.003"
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "apiVersion": "2025-10-01-preview",
+      "name": "[concat(parameters('workspace'), '/Microsoft.SecurityInsights/25221efc-b178-5c70-ba45-ebba63521f8a')]",
+      "kind": "Scheduled",
+      "properties": {
+        "displayName": "Fabric SOC | Azure privileged operation (roles, logging, Key Vault, keys, Defender for Cloud)",
+        "description": "Port of Fabric Azure Activity rules (SOC Analytics Demo). Classifies Azure control-plane operations that grant access, disable logging, change Key Vault, list keys or SAS tokens, or modify Defender for Cloud settings. Severity depends on the operation class.",
+        "severity": "Medium",
+        "enabled": true,
+        "query": "// Object IDs of Microsoft platform service principals you verified in Entra (e.g. Microsoft.EventGrid,\n// Windows Azure Security Resource Provider) that legitimately list keys or change security settings.\nlet PlatformPrincipals = dynamic([]);\nAzureActivity\n| where TimeGenerated >= ago(66m)\n| where ActivityStatusValue in~ (\"Success\", \"Succeeded\", \"Failure\", \"Failed\")\n| extend Op = toupper(OperationNameValue)\n| extend Class = case(\n    Op matches regex @\"ROLEASSIGNMENTS/WRITE|ROLEDEFINITIONS/WRITE|ELEVATEACCESS\", \"Role assignment or access elevation\",\n    Op matches regex @\"DIAGNOSTICSETTINGS/DELETE|OPERATIONALINSIGHTS/WORKSPACES/DELETE\", \"Log or diagnostic settings deletion\",\n    Op matches regex @\"KEYVAULT/VAULTS/(WRITE|DELETE|ACCESSPOLICIES)\", \"Key Vault change\",\n    Op matches regex @\"/LIST(KEYS|ACCOUNTSAS|SERVICESAS|SAS|CONNECTIONSTRING)\", \"Key or SAS listing\",\n    Op matches regex @\"MICROSOFT\\.SECURITY/.*/DELETE\", \"Security configuration deletion\",\n    Op matches regex @\"MICROSOFT\\.SECURITY/.*/WRITE\", \"Security configuration change\",\n    \"\")\n| where isnotempty(Class)\n| where not(Class in (\"Key or SAS listing\", \"Security configuration change\") and Caller in~ (PlatformPrincipals))\n| extend Severity = case(Class in (\"Role assignment or access elevation\", \"Log or diagnostic settings deletion\", \"Key Vault change\"), \"High\", Class in (\"Key or SAS listing\", \"Security configuration deletion\"), \"Medium\", \"Low\")\n| extend Status = iff(ActivityStatusValue in~ (\"Success\", \"Succeeded\"), \"Succeeded\", \"Failed\")\n| summarize Operations = count(), SampleOperations = make_set(OperationNameValue, 3), FirstResourceId = take_any(ResourceId), FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated) by Caller, CallerIpAddress, Class, Severity, Status\n| extend AccountName = iff(Caller has \"@\", tostring(split(Caller, \"@\")[0]), \"\"), AccountUPNSuffix = iff(Caller has \"@\", tostring(split(Caller, \"@\")[1]), \"\"), CallerObjectId = iff(Caller has \"@\", \"\", Caller)\n| project TimeGenerated = LastSeen, Caller, CallerIpAddress, Class, Severity, Status, Operations, SampleOperations, FirstResourceId, AccountName, AccountUPNSuffix, CallerObjectId, FirstSeen, LastSeen",
+        "queryFrequency": "PT1H",
+        "queryPeriod": "PT1H",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT1H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "Persistence",
+          "PrivilegeEscalation",
+          "DefenseEvasion",
+          "CredentialAccess"
+        ],
+        "techniques": [
+          "T1098",
+          "T1562",
+          "T1555",
+          "T1552"
+        ],
+        "incidentConfiguration": {
+          "createIncident": true,
+          "groupingConfiguration": {
+            "enabled": false,
+            "reopenClosedIncident": false,
+            "lookbackDuration": "PT5H",
+            "matchingMethod": "AllEntities",
+            "groupByEntities": [],
+            "groupByAlertDetails": [],
+            "groupByCustomDetails": []
+          }
+        },
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        },
+        "entityMappings": [
+          {
+            "entityType": "Account",
+            "fieldMappings": [
+              {
+                "identifier": "Name",
+                "columnName": "AccountName"
+              },
+              {
+                "identifier": "UPNSuffix",
+                "columnName": "AccountUPNSuffix"
+              },
+              {
+                "identifier": "AadUserId",
+                "columnName": "CallerObjectId"
+              }
+            ]
+          },
+          {
+            "entityType": "IP",
+            "fieldMappings": [
+              {
+                "identifier": "Address",
+                "columnName": "CallerIpAddress"
+              }
+            ]
+          },
+          {
+            "entityType": "AzureResource",
+            "fieldMappings": [
+              {
+                "identifier": "ResourceId",
+                "columnName": "FirstResourceId"
+              }
+            ]
+          }
+        ],
+        "customDetails": {
+          "Class": "Class",
+          "Operations": "Operations",
+          "SampleOperations": "SampleOperations",
+          "Status": "Status"
+        },
+        "alertDetailsOverride": {
+          "alertDisplayNameFormat": "Azure privileged operation: {{Class}} by {{Caller}} ({{Status}})",
+          "alertSeverityColumnName": "Severity"
+        },
+        "subTechniques": [
+          "T1098.003",
+          "T1562.008",
+          "T1555.006",
+          "T1562.001"
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "apiVersion": "2025-10-01-preview",
+      "name": "[concat(parameters('workspace'), '/Microsoft.SecurityInsights/c1a03a1d-d0d7-579d-8bef-b807f4ea9b09')]",
+      "kind": "Scheduled",
+      "properties": {
+        "displayName": "Fabric SOC | New sensitive Microsoft Graph write by an application (14-day baseline)",
+        "description": "Port of Fabric detection D3 (SOC Analytics Demo), tuned with a 14-day baseline. Detects write operations (POST, PATCH, PUT, DELETE) on sensitive Graph objects (applications, service principals, consents, role assignments, directory roles, policies, Conditional Access, authentication methods) when the application has not performed the same operation on that endpoint in the previous 14 days. Read-only POST actions such as getMemberGroups and checkAccess are excluded.",
+        "severity": "High",
+        "enabled": true,
+        "query": "let Writes = MicrosoftGraphActivityLogs\n    | where TimeGenerated >= ago(14d)\n    | where RequestMethod in (\"POST\", \"PATCH\", \"PUT\", \"DELETE\")\n    | extend Path = replace_regex(extract(@\"graph\\.microsoft\\.com/[^/]+/([^?]*)\", 1, RequestUri), @\"[0-9a-fA-F]{8}-?([0-9a-fA-F]{4}-?){3}[0-9a-fA-F]{12}\", \"{id}\")\n| extend Endpoint = tolower(strcat_array(array_slice(split(Path, \"/\"), 0, 2), \"/\"))\n    | where Endpoint matches regex @\"^(applications|serviceprincipals|oauth2permissiongrants|approleassignments|rolemanagement|directoryroles|policies|identity/conditionalaccess)|addpassword|addkey|authenticationmethods\"\n    | where not(Endpoint has_any (\"estimateaccess\", \"checkaccess\", \"getmembergroups\", \"getmemberobjects\", \"checkmembergroups\", \"checkmemberobjects\", \"getbyids\"));\nWrites\n| where TimeGenerated >= ago(66m)\n| join kind=leftanti (Writes | where TimeGenerated < ago(66m) | distinct AppId, Endpoint) on AppId, Endpoint\n| summarize Events = count(), Methods = make_set(RequestMethod), FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated), IPAddress = take_any(IPAddress) by AppId, Endpoint\n| project TimeGenerated = LastSeen, AppId, Endpoint, Events, Methods, IPAddress, FirstSeen, LastSeen",
+        "queryFrequency": "PT1H",
+        "queryPeriod": "P14D",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT1H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "Persistence",
+          "PrivilegeEscalation"
+        ],
+        "techniques": [
+          "T1098"
+        ],
+        "incidentConfiguration": {
+          "createIncident": true,
+          "groupingConfiguration": {
+            "enabled": false,
+            "reopenClosedIncident": false,
+            "lookbackDuration": "PT5H",
+            "matchingMethod": "AllEntities",
+            "groupByEntities": [],
+            "groupByAlertDetails": [],
+            "groupByCustomDetails": []
+          }
+        },
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        },
+        "entityMappings": [
+          {
+            "entityType": "IP",
+            "fieldMappings": [
+              {
+                "identifier": "Address",
+                "columnName": "IPAddress"
+              }
+            ]
+          },
+          {
+            "entityType": "CloudApplication",
+            "fieldMappings": [
+              {
+                "identifier": "AppId",
+                "columnName": "AppId"
+              }
+            ]
+          }
+        ],
+        "customDetails": {
+          "Endpoint": "Endpoint",
+          "Events": "Events",
+          "Methods": "Methods"
+        },
+        "alertDetailsOverride": {
+          "alertDisplayNameFormat": "New sensitive Graph write {{Endpoint}} by app {{AppId}}"
+        }
+      }
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "apiVersion": "2025-10-01-preview",
+      "name": "[concat(parameters('workspace'), '/Microsoft.SecurityInsights/3497e374-3052-5184-82a3-de4c53ad85b2')]",
+      "kind": "Scheduled",
+      "properties": {
+        "displayName": "Fabric SOC | Workload identity authentication failures",
+        "description": "Port of Fabric detection D4 (SOC Analytics Demo). Detects 3 or more authentication failures within an hour for the same service principal or managed identity, error code and IP address (invalid or expired secrets, missing federated credentials, disabled apps, blocked sign-ins).",
+        "severity": "Medium",
+        "enabled": true,
+        "query": "union withsource = SourceTable AADServicePrincipalSignInLogs, AADManagedIdentitySignInLogs\n| where TimeGenerated >= ago(66m)\n| where ResultType != \"0\"\n| extend IdentityType = iff(SourceTable == \"AADManagedIdentitySignInLogs\", \"Managed identity\", \"Service principal\")\n| summarize Failures = count(), FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated), Reason = take_any(ResultDescription), Resource = take_any(ResourceDisplayName) by IdentityType, ServicePrincipalName, ServicePrincipalId, AppId, IPAddress, ResultType \n| where Failures >= 3\n| project TimeGenerated = LastSeen, IdentityType, ServicePrincipalName, ServicePrincipalId, AppId, IPAddress, ResultType, Reason, Failures, Resource, FirstSeen, LastSeen",
+        "queryFrequency": "PT1H",
+        "queryPeriod": "PT1H",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT1H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "InitialAccess"
+        ],
+        "techniques": [
+          "T1078"
+        ],
+        "incidentConfiguration": {
+          "createIncident": true,
+          "groupingConfiguration": {
+            "enabled": false,
+            "reopenClosedIncident": false,
+            "lookbackDuration": "PT5H",
+            "matchingMethod": "AllEntities",
+            "groupByEntities": [],
+            "groupByAlertDetails": [],
+            "groupByCustomDetails": []
+          }
+        },
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        },
+        "entityMappings": [
+          {
+            "entityType": "IP",
+            "fieldMappings": [
+              {
+                "identifier": "Address",
+                "columnName": "IPAddress"
+              }
+            ]
+          },
+          {
+            "entityType": "CloudApplication",
+            "fieldMappings": [
+              {
+                "identifier": "AppId",
+                "columnName": "AppId"
+              }
+            ]
+          }
+        ],
+        "customDetails": {
+          "IdentityType": "IdentityType",
+          "ServicePrincipalName": "ServicePrincipalName",
+          "ResultType": "ResultType",
+          "Failures": "Failures",
+          "Reason": "Reason"
+        },
+        "alertDetailsOverride": {
+          "alertDisplayNameFormat": "{{IdentityType}} authentication failure: {{ServicePrincipalName}} (AADSTS{{ResultType}})"
+        },
+        "subTechniques": [
+          "T1078.004"
+        ]
+      }
+    }
+  ]
+}
