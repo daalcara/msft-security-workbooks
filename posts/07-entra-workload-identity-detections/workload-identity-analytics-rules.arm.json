@@ -95,12 +95,12 @@
       "kind": "Scheduled",
       "properties": {
         "displayName": "Workload ID - Credential added to an application or service principal",
-        "description": "Detects secrets and certificates being created or modified on applications and service principals.\nAdding credentials is a classic persistence technique: it lets you authenticate as the application\nwithout going through the original user. Check that both the actor and the target are expected.",
+        "description": "Detects secrets and certificates being created or modified on applications and service principals.\nAdding credentials is a classic persistence technique: it lets you authenticate as the application\nwithout going through the original user. Check that both the actor and the target are expected.\nThe rule also checks whether the user who added the credential is a known owner of the app or SP\n(owners added in the last 14 days of AuditLogs, plus the optional \"WorkloadIdentityOwners\" watchlist\nwith ObjectId and OwnerUPN columns). Severity goes up to High when the actor is not an owner.",
         "severity": "Medium",
         "enabled": true,
-        "query": "AuditLogs\n| where OperationName has \"Certificates and secrets management\" or OperationName has \"Add service principal credentials\"\n| where Result == \"success\"\n| extend ActorUPN=tostring(InitiatedBy.user.userPrincipalName),\n         ActorApp=tostring(InitiatedBy.app.displayName),\n         ActorIp=coalesce(tostring(InitiatedBy.user.ipAddress), tostring(InitiatedBy.app.ipAddress)),\n         Target=tostring(TargetResources[0].displayName),\n         TargetId=tostring(TargetResources[0].id)\n| project TimeGenerated, OperationName, ActorUPN, ActorApp, ActorIp, Target, TargetId, CorrelationId",
+        "query": "let detectWindow = 1h;\nlet ownerLookback = 14d;\nlet ownersFromAudit = AuditLogs\n  | where TimeGenerated > ago(ownerLookback)\n  | where OperationName in (\"Add owner to application\", \"Add owner to service principal\") and Result == \"success\"\n  | extend OwnerUPN=tolower(tostring(TargetResources[0].userPrincipalName))\n  | mv-expand P=TargetResources[0].modifiedProperties\n  | where tostring(P.displayName) in (\"Application.ObjectID\", \"ServicePrincipal.ObjectID\")\n  | project TargetId=trim('\"', tostring(P.newValue)), OwnerUPN;\n// Optional watchlist exported from Graph (alias WorkloadIdentityOwners, columns ObjectId and OwnerUPN)\nlet ownersFromWatchlist = _GetWatchlist('WorkloadIdentityOwners')\n  | project TargetId=tostring(column_ifexists('ObjectId', '')), OwnerUPN=tolower(tostring(column_ifexists('OwnerUPN', '')));\nlet knownOwners = union isfuzzy=true ownersFromAudit, ownersFromWatchlist\n  | where isnotempty(TargetId) and isnotempty(OwnerUPN)\n  | summarize Owners=make_set(OwnerUPN, 20) by TargetId;\nAuditLogs\n| where TimeGenerated > ago(detectWindow)\n| where OperationName has \"Certificates and secrets management\" or OperationName has \"Add service principal credentials\"\n| where Result == \"success\"\n| extend ActorUPN=tostring(InitiatedBy.user.userPrincipalName),\n         ActorApp=tostring(InitiatedBy.app.displayName),\n         ActorIp=coalesce(tostring(InitiatedBy.user.ipAddress), tostring(InitiatedBy.app.ipAddress)),\n         Target=tostring(TargetResources[0].displayName),\n         TargetId=tostring(TargetResources[0].id)\n| join kind=leftouter knownOwners on TargetId\n| extend OwnerCheck=case(isempty(ActorUPN), \"Not applicable (app or automation)\",\n                         isnull(Owners) or array_length(Owners) == 0, \"No owner data\",\n                         set_has_element(Owners, tolower(ActorUPN)), \"Actor is an owner\",\n                         \"Actor is NOT an owner\")\n| extend AlertSeverity=iff(OwnerCheck == \"Actor is NOT an owner\", \"High\", \"Medium\"),\n         KnownOwners=strcat_array(Owners, \", \")\n| project TimeGenerated, OperationName, ActorUPN, ActorApp, ActorIp, Target, TargetId, OwnerCheck, KnownOwners, AlertSeverity, CorrelationId",
         "queryFrequency": "PT1H",
-        "queryPeriod": "PT1H",
+        "queryPeriod": "P14D",
         "triggerOperator": "GreaterThan",
         "triggerThreshold": 0,
         "suppressionDuration": "PT5H",
@@ -113,8 +113,9 @@
           "T1098"
         ],
         "alertDetailsOverride": {
-          "alertDisplayNameFormat": "Credential added to {{Target}}",
-          "alertDescriptionFormat": "{{ActorUPN}}{{ActorApp}} ran '{{OperationName}}' on {{Target}} from {{ActorIp}}"
+          "alertDisplayNameFormat": "Credential added to {{Target}} ({{OwnerCheck}})",
+          "alertDescriptionFormat": "{{ActorUPN}}{{ActorApp}} ran '{{OperationName}}' on {{Target}} from {{ActorIp}}. Known owners: {{KnownOwners}}",
+          "alertSeverityColumnName": "AlertSeverity"
         },
         "entityMappings": [
           {
@@ -168,11 +169,11 @@
       "name": "[concat(parameters('workspaceName'), '/Microsoft.SecurityInsights/', '8590bf8f-dcf1-5a77-bbbf-cf1ec49c898f')]",
       "kind": "Scheduled",
       "properties": {
-        "displayName": "Workload ID - Service principal signed in from a new IP",
-        "description": "Detects service principals with a stable history (at least 5 days of prior activity) that successfully\nauthenticate from an IP they hadn't used in the previous 14 days.\nCan indicate a stolen credential being used. SPs running on cloud infrastructure with dynamic IPs\nwill be noisy: add exclusions by name or IP range as needed.",
+        "displayName": "Workload ID - Service principal or managed identity signed in from a new IP",
+        "description": "Detects service principals and managed identities with a stable history (at least 5 days of prior activity)\nthat successfully authenticate from an IP they hadn't used in the previous 14 days.\nCan indicate a stolen credential or token being used. Identities running on cloud infrastructure with\ndynamic IPs will be noisy: add exclusions by name or IP range as needed.\nManaged identity sign-ins often have no IP address; those rows are skipped.",
         "severity": "Medium",
         "enabled": true,
-        "query": "let lookback = 14d;\nlet detectWindow = 1h;\nlet minPriorDays = 5;\nAADServicePrincipalSignInLogs\n| where TimeGenerated > ago(lookback) and ResultType == \"0\"\n| summarize FirstSeen=min(TimeGenerated), Logins=count(),\n            Country=take_any(tostring(parse_json(LocationDetails).countryOrRegion))\n    by ServicePrincipalName, ServicePrincipalId, AppId, IPAddress\n| where FirstSeen > ago(detectWindow)\n| join kind=inner (\n    AADServicePrincipalSignInLogs\n    | where TimeGenerated between (ago(lookback) .. ago(detectWindow)) and ResultType == \"0\"\n    | summarize PriorDays=dcount(bin(TimeGenerated, 1d)) by ServicePrincipalId\n) on ServicePrincipalId\n| where PriorDays >= minPriorDays\n| project FirstSeen, ServicePrincipalName, ServicePrincipalId, AppId, IPAddress, Country, Logins, PriorDays",
+        "query": "let lookback = 14d;\nlet detectWindow = 1h;\nlet minPriorDays = 5;\nlet workloadSignIns = union isfuzzy=true\n    (AADServicePrincipalSignInLogs | extend IdentityType=\"Service principal\"),\n    (AADManagedIdentitySignInLogs | extend IdentityType=\"Managed identity\")\n  | where TimeGenerated > ago(lookback) and ResultType == \"0\" and isnotempty(IPAddress)\n  | extend Country=tostring(parse_json(tostring(column_ifexists(\"LocationDetails\", \"\"))).countryOrRegion);\nworkloadSignIns\n| summarize FirstSeen=min(TimeGenerated), Logins=count(), Country=take_any(Country)\n    by IdentityType, ServicePrincipalName, ServicePrincipalId, AppId, IPAddress\n| where FirstSeen > ago(detectWindow)\n| join kind=inner (\n    workloadSignIns\n    | where TimeGenerated < ago(detectWindow)\n    | summarize PriorDays=dcount(bin(TimeGenerated, 1d)) by ServicePrincipalId\n) on ServicePrincipalId\n| where PriorDays >= minPriorDays\n| project FirstSeen, IdentityType, ServicePrincipalName, ServicePrincipalId, AppId, IPAddress, Country, Logins, PriorDays",
         "queryFrequency": "PT1H",
         "queryPeriod": "P14D",
         "triggerOperator": "GreaterThan",
@@ -187,7 +188,7 @@
         ],
         "alertDetailsOverride": {
           "alertDisplayNameFormat": "{{ServicePrincipalName}} signed in from a new IP ({{IPAddress}})",
-          "alertDescriptionFormat": "Country: {{Country}}. Days of prior activity: {{PriorDays}}"
+          "alertDescriptionFormat": "{{IdentityType}}. Country: {{Country}}. Days of prior activity: {{PriorDays}}"
         },
         "entityMappings": [
           {
@@ -236,11 +237,11 @@
       "name": "[concat(parameters('workspaceName'), '/Microsoft.SecurityInsights/', '36638292-ea34-55ef-b403-f21fdcb283e7')]",
       "kind": "Scheduled",
       "properties": {
-        "displayName": "Workload ID - Service principal with persistent authentication failures",
-        "description": "Detects service principals with a high volume of authentication failures over 24 hours.\nUsually means expired credentials, mismatched certificates, disabled applications or a broken\nintegration; with many source IPs it can point to a credential abuse attempt.\nCheck the error codes (700027, 7000222, 7000215, 7000112, 700213).",
+        "displayName": "Workload ID - Service principal or managed identity with persistent authentication failures",
+        "description": "Detects service principals and managed identities with a high volume of authentication failures over 24 hours.\nUsually means expired credentials, mismatched certificates, disabled applications or a broken\nintegration; with many source IPs it can point to a credential abuse attempt.\nCheck the error codes (700027, 7000222, 7000215, 7000112, 700213).",
         "severity": "Low",
         "enabled": true,
-        "query": "let failureThreshold = 100;\nAADServicePrincipalSignInLogs\n| where ResultType != \"0\"\n| summarize Failures=count(), IPs=dcount(IPAddress), ErrorCodes=make_set(ResultType, 5),\n            FirstSeen=min(TimeGenerated), LastSeen=max(TimeGenerated)\n    by ServicePrincipalName, ServicePrincipalId, AppId\n| where Failures >= failureThreshold\n| extend ErrorCodes=strcat_array(ErrorCodes, \",\")\n| order by Failures desc",
+        "query": "let failureThreshold = 100;\nunion isfuzzy=true\n    (AADServicePrincipalSignInLogs | extend IdentityType=\"Service principal\"),\n    (AADManagedIdentitySignInLogs | extend IdentityType=\"Managed identity\")\n| where ResultType != \"0\"\n| summarize Failures=count(), IPs=dcount(IPAddress), ErrorCodes=make_set(ResultType, 5),\n            FirstSeen=min(TimeGenerated), LastSeen=max(TimeGenerated)\n    by IdentityType, ServicePrincipalName, ServicePrincipalId, AppId\n| where Failures >= failureThreshold\n| extend ErrorCodes=strcat_array(ErrorCodes, \",\")\n| order by Failures desc",
         "queryFrequency": "P1D",
         "queryPeriod": "P1D",
         "triggerOperator": "GreaterThan",
@@ -255,7 +256,7 @@
         ],
         "alertDetailsOverride": {
           "alertDisplayNameFormat": "Persistent authentication failures: {{ServicePrincipalName}}",
-          "alertDescriptionFormat": "{{Failures}} failures from {{IPs}} IPs. Codes: {{ErrorCodes}}"
+          "alertDescriptionFormat": "{{IdentityType}}: {{Failures}} failures from {{IPs}} IPs. Codes: {{ErrorCodes}}"
         },
         "entityMappings": [
           {

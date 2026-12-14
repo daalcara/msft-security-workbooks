@@ -1,7 +1,7 @@
 id: 36638292-ea34-55ef-b403-f21fdcb283e7
-name: Workload ID - Service principal with persistent authentication failures
+name: Workload ID - Service principal or managed identity with persistent authentication failures
 description: |
-  Detects service principals with a high volume of authentication failures over 24 hours.
+  Detects service principals and managed identities with a high volume of authentication failures over 24 hours.
   Usually means expired credentials, mismatched certificates, disabled applications or a broken
   integration; with many source IPs it can point to a credential abuse attempt.
   Check the error codes (700027, 7000222, 7000215, 7000112, 700213).
@@ -10,6 +10,7 @@ requiredDataConnectors:
   - connectorId: AzureActiveDirectory
     dataTypes:
       - AADServicePrincipalSignInLogs
+      - AADManagedIdentitySignInLogs
 queryFrequency: 1d
 queryPeriod: 1d
 triggerOperator: gt
@@ -21,11 +22,13 @@ relevantTechniques:
   - T1078.004
 query: |
   let failureThreshold = 100;
-  AADServicePrincipalSignInLogs
+  union isfuzzy=true
+      (AADServicePrincipalSignInLogs | extend IdentityType="Service principal"),
+      (AADManagedIdentitySignInLogs | extend IdentityType="Managed identity")
   | where ResultType != "0"
   | summarize Failures=count(), IPs=dcount(IPAddress), ErrorCodes=make_set(ResultType, 5),
               FirstSeen=min(TimeGenerated), LastSeen=max(TimeGenerated)
-      by ServicePrincipalName, ServicePrincipalId, AppId
+      by IdentityType, ServicePrincipalName, ServicePrincipalId, AppId
   | where Failures >= failureThreshold
   | extend ErrorCodes=strcat_array(ErrorCodes, ",")
   | order by Failures desc
@@ -38,7 +41,7 @@ entityMappings:
         columnName: ServicePrincipalName
 alertDetailsOverride:
   alertDisplayNameFormat: "Persistent authentication failures: {{ServicePrincipalName}}"
-  alertDescriptionFormat: "{{Failures}} failures from {{IPs}} IPs. Codes: {{ErrorCodes}}"
+  alertDescriptionFormat: "{{IdentityType}}: {{Failures}} failures from {{IPs}} IPs. Codes: {{ErrorCodes}}"
 eventGroupingSettings:
   aggregationKind: SingleAlert
 incidentConfiguration:
@@ -50,5 +53,5 @@ incidentConfiguration:
     matchingMethod: Selected
     groupByEntities:
       - CloudApplication
-version: 1.0.0
+version: 1.1.0
 kind: Scheduled

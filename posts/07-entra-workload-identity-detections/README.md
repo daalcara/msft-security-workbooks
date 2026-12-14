@@ -35,9 +35,9 @@ So I built a workbook that answers that from logs you probably already collect, 
 | Rule | Severity | Runs every / looks back | MITRE |
 |---|---|---|---|
 | High-privilege application permission granted to a service principal | High | 1h / 1h | Privilege Escalation, Persistence · T1098.003 |
-| Credential added to an application or service principal | Medium | 1h / 1h | Persistence, Privilege Escalation · T1098.001 |
-| Service principal signed in from a new IP | Medium | 1h / 14d | Initial Access · T1078.004 |
-| Service principal with persistent authentication failures | Low | 1d / 1d | Initial Access · T1078.004 |
+| Credential added to an application or service principal | Medium, High if the actor isn't an owner | 1h / 14d | Persistence, Privilege Escalation · T1098.001 |
+| Service principal or managed identity signed in from a new IP | Medium | 1h / 14d | Initial Access · T1078.004 |
+| Service principal or managed identity with persistent authentication failures | Low | 1d / 1d | Initial Access · T1078.004 |
 
 ## How it works
 
@@ -54,9 +54,20 @@ AADServicePrincipalSignInLogs
 
 The **high-privilege permission** rule watches `AuditLogs` for `Add app role assignment to service principal` and matches the granted role against a short list of scary Graph permissions (`Directory.ReadWrite.All`, `RoleManagement.ReadWrite.Directory`, `Application.ReadWrite.All`, `AppRoleAssignment.ReadWrite.All`, `Mail.ReadWrite`, `Sites.FullControl.All`…). Edit the `criticalPermissions` list to taste.
 
-The **new credential** rule fires on any secret or certificate added to an app or SP: rare enough to be worth a look, and the #1 persistence trick after an app gets compromised.
+The **new credential** rule fires on any secret or certificate added to an app or SP: rare enough to be worth a look, and the #1 persistence trick after an app gets compromised. Since v1.1 it also checks **who** added it: if the actor is a user who isn't a known owner of that app or SP, the alert goes up from Medium to **High** (via `alertSeverityColumnName`). Known owners come from two places:
 
-The **new IP** rule is the most interesting one. It only considers SPs with a stable history (at least 5 active days in the previous 14) and flags a successful sign-in from an IP never seen before:
+- `Add owner to application` / `Add owner to service principal` events in `AuditLogs` (last 14 days, the max a scheduled rule can look back).
+- An optional watchlist with alias `WorkloadIdentityOwners` and columns `ObjectId` and `OwnerUPN`, so you can load the full owner list from Graph. If it doesn't exist the rule still works.
+
+```powershell
+Connect-MgGraph -Scopes "Application.Read.All"
+Get-MgApplication -All | ForEach-Object { $app = $_
+  Get-MgApplicationOwner -ApplicationId $app.Id | ForEach-Object {
+    [pscustomobject]@{ ObjectId = $app.Id; OwnerUPN = $_.AdditionalProperties.userPrincipalName } } } |
+  Export-Csv owners.csv -NoTypeInformation   # repeat with Get-MgServicePrincipalOwner for SPs
+```
+
+The **new IP** rule is the most interesting one. It covers service principals **and managed identities** (since v1.1 it unions `AADServicePrincipalSignInLogs` with `AADManagedIdentitySignInLogs` and adds an `IdentityType` column). It only considers identities with a stable history (at least 5 active days in the previous 14) and flags a successful sign-in from an IP never seen before:
 
 ```kql
 AADServicePrincipalSignInLogs
@@ -66,7 +77,7 @@ AADServicePrincipalSignInLogs
 // ...joined with the number of prior active days (>= 5)
 ```
 
-The **auth failures** rule counts failed sign-ins per SP per day and alerts at 100+. Usually that means an expired secret hammering away, and occasionally it means someone is guessing.
+The **auth failures** rule counts failed sign-ins per SP or managed identity per day and alerts at 100+. Usually that means an expired secret hammering away, and occasionally it means someone is guessing.
 
 ## Deploy it
 
@@ -121,6 +132,8 @@ No data lake? Microsoft Graph PowerShell does the trick: `Get-MgServicePrincipal
 - **Failure causes are my interpretation** of the error codes (700027 bad cert/assertion, 7000222 expired secret, 7000215 invalid secret, 7000112 disabled app, 700213 federated credential not found, 700016 app not in tenant, 53003 blocked by CA). Double-check against the official AADSTS docs if a code looks off.
 - **License counting is an estimate.** Use it to size the conversation, not to sign the order.
 - **The new-IP rule will be noisy** for SPs running on cloud infrastructure with dynamic egress IPs. Exclude them by name or IP range.
+- **Owner check only knows what it's told.** Without the watchlist it only sees owners added in the last 14 days, so older apps show *No owner data* and stay at Medium. Load the watchlist if you want the High severity to mean something.
+- **Managed identity sign-ins often have no IP.** The new-IP rule skips those rows, so for managed identities it mostly helps with the failures rule.
 - The rules deploy **enabled**. Want to tune first? Set `enabled` to `false` in the ARM template.
 
 My usual rollout: fix what's broken (expired secrets are usually most of the failures), pilot a report-only CA policy on 5–10 SPs, deploy the rules, then add access reviews.

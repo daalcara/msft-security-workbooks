@@ -1,15 +1,17 @@
 id: 8590bf8f-dcf1-5a77-bbbf-cf1ec49c898f
-name: Workload ID - Service principal signed in from a new IP
+name: Workload ID - Service principal or managed identity signed in from a new IP
 description: |
-  Detects service principals with a stable history (at least 5 days of prior activity) that successfully
-  authenticate from an IP they hadn't used in the previous 14 days.
-  Can indicate a stolen credential being used. SPs running on cloud infrastructure with dynamic IPs
-  will be noisy: add exclusions by name or IP range as needed.
+  Detects service principals and managed identities with a stable history (at least 5 days of prior activity)
+  that successfully authenticate from an IP they hadn't used in the previous 14 days.
+  Can indicate a stolen credential or token being used. Identities running on cloud infrastructure with
+  dynamic IPs will be noisy: add exclusions by name or IP range as needed.
+  Managed identity sign-ins often have no IP address; those rows are skipped.
 severity: Medium
 requiredDataConnectors:
   - connectorId: AzureActiveDirectory
     dataTypes:
       - AADServicePrincipalSignInLogs
+      - AADManagedIdentitySignInLogs
 queryFrequency: 1h
 queryPeriod: 14d
 triggerOperator: gt
@@ -23,19 +25,22 @@ query: |
   let lookback = 14d;
   let detectWindow = 1h;
   let minPriorDays = 5;
-  AADServicePrincipalSignInLogs
-  | where TimeGenerated > ago(lookback) and ResultType == "0"
-  | summarize FirstSeen=min(TimeGenerated), Logins=count(),
-              Country=take_any(tostring(parse_json(LocationDetails).countryOrRegion))
-      by ServicePrincipalName, ServicePrincipalId, AppId, IPAddress
+  let workloadSignIns = union isfuzzy=true
+      (AADServicePrincipalSignInLogs | extend IdentityType="Service principal"),
+      (AADManagedIdentitySignInLogs | extend IdentityType="Managed identity")
+    | where TimeGenerated > ago(lookback) and ResultType == "0" and isnotempty(IPAddress)
+    | extend Country=tostring(parse_json(tostring(column_ifexists("LocationDetails", ""))).countryOrRegion);
+  workloadSignIns
+  | summarize FirstSeen=min(TimeGenerated), Logins=count(), Country=take_any(Country)
+      by IdentityType, ServicePrincipalName, ServicePrincipalId, AppId, IPAddress
   | where FirstSeen > ago(detectWindow)
   | join kind=inner (
-      AADServicePrincipalSignInLogs
-      | where TimeGenerated between (ago(lookback) .. ago(detectWindow)) and ResultType == "0"
+      workloadSignIns
+      | where TimeGenerated < ago(detectWindow)
       | summarize PriorDays=dcount(bin(TimeGenerated, 1d)) by ServicePrincipalId
   ) on ServicePrincipalId
   | where PriorDays >= minPriorDays
-  | project FirstSeen, ServicePrincipalName, ServicePrincipalId, AppId, IPAddress, Country, Logins, PriorDays
+  | project FirstSeen, IdentityType, ServicePrincipalName, ServicePrincipalId, AppId, IPAddress, Country, Logins, PriorDays
 entityMappings:
   - entityType: CloudApplication
     fieldMappings:
@@ -49,7 +54,7 @@ entityMappings:
         columnName: IPAddress
 alertDetailsOverride:
   alertDisplayNameFormat: "{{ServicePrincipalName}} signed in from a new IP ({{IPAddress}})"
-  alertDescriptionFormat: "Country: {{Country}}. Days of prior activity: {{PriorDays}}"
+  alertDescriptionFormat: "{{IdentityType}}. Country: {{Country}}. Days of prior activity: {{PriorDays}}"
 eventGroupingSettings:
   aggregationKind: AlertPerResult
 incidentConfiguration:
@@ -61,5 +66,5 @@ incidentConfiguration:
     matchingMethod: Selected
     groupByEntities:
       - CloudApplication
-version: 1.0.0
+version: 1.1.0
 kind: Scheduled
