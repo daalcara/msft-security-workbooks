@@ -29,9 +29,11 @@ All screenshots come from a demo tenant, and names/IDs are replaced with `contos
 ## Repo layout
 
 ```
-posts/<nn>-<name>/       README + workbook/rule JSON + images/
-src/workbook-builder/    Node.js generators and tests for posts 01-06 and 13
+posts/<nn>-<name>/       README + workbook/rule JSON + images/   <- everything you need to deploy
+src/workbook-builder/    Optional: Node.js generators and tests for posts 01-06 and 13
 ```
+
+To use a workbook or rule you only need the `.json` in its post folder. The `.mjs` files in `src/workbook-builder/` are only for rebuilding the JSON (see its [README](src/workbook-builder/README.md)).
 
 ## Disclaimer
 
