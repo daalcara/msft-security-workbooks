@@ -25,6 +25,14 @@ All screenshots come from a demo tenant, and names/IDs are replaced with `contos
 | 16 | [Fabric as a SOC analytics playground](posts/16-fabric-soc-analytics/) | Fabric + Sentinel | Fabric portal |
 | 17 | [Protecting Fabric with Sentinel: 6 detections](posts/17-protect-fabric-with-sentinel/) | Sentinel + Entra + Power BI | Defender portal |
 | 18 | [42 Fabric + Sentinel use cases (catalogue)](posts/18-fabric-sentinel-use-cases/) | Fabric + Sentinel | HTML |
+| 19 | [Cases, SLAs and AI-generated playbooks (Ignite 2026)](posts/19-defender-cases-and-ai-automation/) | Defender + Sentinel | Defender portal |
+| 20 | [SOC optimization + detections as code](posts/20-soc-optimization-and-detections-as-code/) | Sentinel | Defender portal + GitHub |
+| 21 | [AI agent inventory, including local coding agents](posts/21-ai-agent-inventory-local-agents/) | Defender + Agent 365 | Defender portal |
+| 22 | [Vulnerability shielding: when you can't patch today](posts/22-exposure-management-vulnerability-shielding/) | Defender Exposure Management | Defender portal |
+| 23 | [Data & connectors: health, tiers and partners](posts/23-sentinel-data-connectors-and-partners/) | Sentinel + data lake | Defender portal |
+| 24 | [Entra Agent ID: identities, Conditional Access and risk for agents](posts/24-entra-agent-id-and-conditional-access/) | Entra | Entra admin center |
+| 25 | [Agent 365 in practice + Intune Security Copilot agents](posts/25-agent365-registry-and-intune/) | Agent 365 + Intune | M365 admin center + Intune |
+| 26 | [Microsoft Perception: an agentic SOC inside Defender](posts/26-defender-perception-agentic-soc/) | Defender | Defender portal |
 
 ## Repo layout
 
